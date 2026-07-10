@@ -1,6 +1,8 @@
 pub(crate) mod google_news;
 pub(crate) mod reddit;
 
+pub use reddit::{Subreddit, search_subreddits};
+
 use crate::{
     error::Result,
     types::{NewsItem, Topic},

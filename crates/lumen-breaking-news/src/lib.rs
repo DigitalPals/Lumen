@@ -53,5 +53,6 @@ pub mod types;
 
 pub use builder::BreakingNewsServiceBuilder;
 pub use error::{Error, Result};
+pub use provider::{Subreddit, search_subreddits};
 pub use service::{BreakingNewsErrorKind, BreakingNewsService, BreakingNewsStatus};
 pub use types::{NewsItem, Topic};

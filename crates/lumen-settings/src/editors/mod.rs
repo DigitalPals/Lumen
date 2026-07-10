@@ -11,6 +11,7 @@ pub(crate) mod font;
 pub(crate) mod monitor_wallpaper;
 pub(crate) mod number;
 pub(crate) mod slider;
+pub(crate) mod subreddit_search;
 pub(crate) mod text;
 pub(crate) mod theme_selector;
 pub(crate) mod toggle;

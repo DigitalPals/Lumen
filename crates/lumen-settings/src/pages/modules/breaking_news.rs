@@ -3,7 +3,9 @@
 use lumen_config::Config;
 
 use crate::{
-    editors::{number::number_u32, text::text, toggle::toggle},
+    editors::{
+        number::number_u32, subreddit_search::subreddit_search, text::text, toggle::toggle,
+    },
     pages::{
         nav::LeafEntry,
         sections::bar_button::{
@@ -53,7 +55,7 @@ pub(crate) fn entry(config: &Config) -> LeafEntry {
                         toggle(&module.topic_health),
                         toggle(&module.topic_entertainment),
                         text(&module.custom_topics),
-                        text(&module.subreddits),
+                        subreddit_search(&module.subreddits),
                     ],
                 },
                 SectionSpec {

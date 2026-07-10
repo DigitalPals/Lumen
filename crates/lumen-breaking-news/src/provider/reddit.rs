@@ -52,6 +52,128 @@ pub async fn fetch_subreddit(
     parse_atom(&body, topic)
 }
 
+/// A subreddit found via [`search_subreddits`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct Subreddit {
+    /// Name as used in the feed URL (e.g. "worldnews").
+    pub name: String,
+    /// Human-readable title (e.g. "World News").
+    pub title: String,
+}
+
+/// Searches Reddit for subreddits matching a query, via the anonymous
+/// Atom search feed.
+///
+/// # Errors
+///
+/// Returns an error when the request fails, Reddit answers with a
+/// non-success status, or the response is not a parseable Atom document.
+pub async fn search_subreddits(
+    client: &reqwest::Client,
+    query: &str,
+) -> Result<Vec<Subreddit>> {
+    let url = format!(
+        "https://www.reddit.com/subreddits/search.rss?q={}&limit=10",
+        super::google_news::urlencode(query)
+    );
+
+    let response = client
+        .get(&url)
+        .header("User-Agent", USER_AGENT)
+        .send()
+        .await
+        .map_err(|err| Error::http(PROVIDER, err))?;
+
+    let status = response.status();
+    if !status.is_success() {
+        return Err(Error::status(PROVIDER, status));
+    }
+
+    let body = response
+        .text()
+        .await
+        .map_err(|err| Error::http(PROVIDER, err))?;
+
+    parse_subreddit_search(&body)
+}
+
+fn parse_subreddit_search(xml: &str) -> Result<Vec<Subreddit>> {
+    let mut reader = Reader::from_str(xml);
+
+    let mut results = Vec::new();
+    let mut in_entry = false;
+    let mut in_title = false;
+    let mut title = String::new();
+    let mut link = String::new();
+
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(start)) => match start.local_name().as_ref() {
+                b"entry" => {
+                    in_entry = true;
+                    title.clear();
+                    link.clear();
+                }
+                b"title" if in_entry => in_title = true,
+                b"link" if in_entry => {
+                    if let Some(href) = attribute(&start, b"href") {
+                        link = href;
+                    }
+                }
+                _ => in_title = false,
+            },
+            Ok(Event::Empty(empty)) => {
+                if in_entry
+                    && empty.local_name().as_ref() == b"link"
+                    && let Some(href) = attribute(&empty, b"href")
+                {
+                    link = href;
+                }
+            }
+            Ok(Event::End(end)) => {
+                if end.local_name().as_ref() == b"entry" {
+                    in_entry = false;
+                    if let Some(name) = subreddit_from_url(&link) {
+                        results.push(Subreddit {
+                            name,
+                            title: title.trim().to_owned(),
+                        });
+                    }
+                }
+                in_title = false;
+            }
+            Ok(Event::Text(text)) => {
+                if in_title {
+                    title.push_str(&text.xml_content().unwrap_or_default());
+                }
+            }
+            Ok(Event::GeneralRef(entity)) => {
+                if in_title
+                    && let Some(resolved) = super::google_news::resolve_entity(&entity)
+                {
+                    title.push_str(&resolved);
+                }
+            }
+            Ok(Event::Eof) => break,
+            Ok(_) => {}
+            Err(err) => return Err(Error::parse(PROVIDER, err.to_string())),
+        }
+    }
+
+    if results.is_empty() && !xml.contains("<feed") {
+        return Err(Error::parse(PROVIDER, "response is not an Atom document"));
+    }
+
+    Ok(results)
+}
+
+/// Extracts "worldnews" from "https://www.reddit.com/r/worldnews/".
+fn subreddit_from_url(url: &str) -> Option<String> {
+    let (_, after) = url.split_once("/r/")?;
+    let name = after.split('/').next()?;
+    (!name.is_empty()).then(|| name.to_owned())
+}
+
 /// Accepts "worldnews", "r/worldnews", or "/r/worldnews" and keeps only
 /// characters valid in (multi)reddit names.
 fn sanitize_subreddit(input: &str) -> String {
@@ -285,5 +407,28 @@ mod tests {
     fn rejects_non_atom() {
         let topic = Topic::Subreddit(String::from("x"));
         assert!(parse_atom("<html>blocked</html>", &topic).is_err());
+    }
+
+    const SEARCH_SAMPLE: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+<entry>
+  <id>t5_2r0ol</id>
+  <title>The Netherlands</title>
+  <link href="https://www.reddit.com/r/Netherlands/" />
+</entry>
+<entry>
+  <id>t5_kqz2g</id>
+  <title>StudyInTheNetherlands</title>
+  <link href="https://www.reddit.com/r/StudyInTheNetherlands/" />
+</entry>
+</feed>"#;
+
+    #[test]
+    fn parses_subreddit_search_results() {
+        let results = parse_subreddit_search(SEARCH_SAMPLE).unwrap_or_default();
+        assert_eq!(results.len(), 2);
+        assert_eq!(results[0].name, "Netherlands");
+        assert_eq!(results[0].title, "The Netherlands");
+        assert_eq!(results[1].name, "StudyInTheNetherlands");
     }
 }

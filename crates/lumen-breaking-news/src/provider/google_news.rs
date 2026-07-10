@@ -81,7 +81,7 @@ fn feed_url(topic: &Topic, language: &str, country: &str) -> String {
     }
 }
 
-fn urlencode(value: &str) -> String {
+pub(crate) fn urlencode(value: &str) -> String {
     let mut encoded = String::with_capacity(value.len());
     for byte in value.bytes() {
         match byte {
