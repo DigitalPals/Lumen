@@ -11,6 +11,7 @@ pub(crate) struct BreakingNewsDropdownInit {
 #[derive(Debug)]
 pub(crate) enum BreakingNewsDropdownMsg {
     OpenLink(String),
+    Clear,
 }
 
 #[derive(Debug)]

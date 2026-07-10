@@ -41,6 +41,9 @@ settings-modules-breaking-news-country = Country
 settings-modules-breaking-news-max-age-hours = Max Story Age
     .description = Hide stories older than this many hours (0 shows all)
 
+settings-modules-breaking-news-hide-when-no-unread = Hide When Nothing Unread
+    .description = Only show the module while there are unread headlines
+
 settings-modules-breaking-news-refresh-interval-seconds = Refresh Interval
     .description = How often feeds are polled (seconds)
 

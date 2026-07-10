@@ -26,4 +26,5 @@ pub(crate) enum BreakingNewsMsg {
 pub(crate) enum BreakingNewsCmd {
     UpdateLabel(String),
     UpdateIcon(String),
+    UpdateVisible(bool),
 }

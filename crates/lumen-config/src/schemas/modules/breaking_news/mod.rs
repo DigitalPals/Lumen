@@ -90,6 +90,11 @@ pub struct BreakingNewsConfig {
     #[default(12)]
     pub max_age_hours: ConfigProperty<u32>,
 
+    /// Only show the module while there are unread headlines.
+    #[serde(rename = "hide-when-no-unread")]
+    #[default(false)]
+    pub hide_when_no_unread: ConfigProperty<bool>,
+
     /// Format string for the label.
     ///
     /// ## Placeholders

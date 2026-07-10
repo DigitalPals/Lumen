@@ -16,10 +16,17 @@ pub(super) fn spawn_watchers(
     let unread = news.unread.clone();
     let format = config.format.clone();
     let icon = config.icon_name.clone();
+    let hide_when_no_unread = config.hide_when_no_unread.clone();
 
     watch!(
         sender,
-        [items.watch(), unread.watch(), format.watch(), icon.watch()],
+        [
+            items.watch(),
+            unread.watch(),
+            format.watch(),
+            icon.watch(),
+            hide_when_no_unread.watch()
+        ],
         |out| {
             let latest = items
                 .get()
@@ -29,6 +36,10 @@ pub(super) fn spawn_watchers(
             let label = format_label(&format.get(), unread.get(), &latest);
             let _ = out.send(BreakingNewsCmd::UpdateLabel(label));
             let _ = out.send(BreakingNewsCmd::UpdateIcon(icon.get()));
+            let _ = out.send(BreakingNewsCmd::UpdateVisible(super::compute_visibility(
+                unread.get(),
+                hide_when_no_unread.get(),
+            )));
         }
     );
 }

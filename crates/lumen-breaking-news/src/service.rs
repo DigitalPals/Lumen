@@ -143,6 +143,18 @@ impl BreakingNewsService {
         }
     }
 
+    /// Dismisses all current headlines: empties the list and keeps the
+    /// dismissed stories hidden on subsequent refreshes until they leave
+    /// the feeds. Genuinely new stories still come through.
+    pub fn clear(&self) {
+        let current = self.items.get();
+        if let Ok(mut dismissed) = self.state.dismissed.lock() {
+            dismissed.extend(current.iter().map(|item| item.link.clone()));
+        }
+        self.items.set(Vec::new());
+        self.mark_read();
+    }
+
     fn restart_polling(&self) {
         self.status.set(BreakingNewsStatus::Loading);
 

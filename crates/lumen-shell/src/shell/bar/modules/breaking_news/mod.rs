@@ -25,6 +25,11 @@ pub(crate) struct BreakingNewsModule {
     bar_button: Controller<BarButton>,
     config: Arc<ConfigService>,
     dropdowns: Rc<DropdownRegistry>,
+    visible: ConfigProperty<bool>,
+}
+
+fn compute_visibility(unread: u32, hide_when_no_unread: bool) -> bool {
+    !hide_when_no_unread || unread > 0
 }
 
 #[relm4::component(pub(crate))]
@@ -37,6 +42,7 @@ impl Component for BreakingNewsModule {
     view! {
         gtk::Box {
             add_css_class: "breaking-news",
+            set_visible: model.visible.get(),
 
             #[local_ref]
             bar_button -> gtk::MenuButton {},
@@ -50,6 +56,11 @@ impl Component for BreakingNewsModule {
     ) -> ComponentParts<Self> {
         let config = init.config.config();
         let news_config = &config.modules.breaking_news;
+
+        let visible = ConfigProperty::new(compute_visibility(
+            init.news.unread.get(),
+            news_config.hide_when_no_unread.get(),
+        ));
 
         let bar_button = BarButton::builder()
             .launch(BarButtonInit {
@@ -69,7 +80,7 @@ impl Component for BreakingNewsModule {
                     show_icon: news_config.icon_show.clone(),
                     show_label: news_config.label_show.clone(),
                     show_border: news_config.border_show.clone(),
-                    visible: ConfigProperty::new(true),
+                    visible: visible.clone(),
                 },
                 settings: init.settings,
             })
@@ -87,6 +98,7 @@ impl Component for BreakingNewsModule {
             bar_button,
             config: init.config,
             dropdowns: init.dropdowns,
+            visible,
         };
         let bar_button = model.bar_button.widget();
         let widgets = view_output!();
@@ -121,6 +133,11 @@ impl Component for BreakingNewsModule {
             }
             BreakingNewsCmd::UpdateIcon(icon) => {
                 self.bar_button.emit(BarButtonInput::SetIcon(icon));
+            }
+            BreakingNewsCmd::UpdateVisible(visible) => {
+                self.visible.set(visible);
+                root.set_visible(visible);
+                force_window_resize(root);
             }
         }
     }

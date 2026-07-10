@@ -41,6 +41,9 @@ settings-modules-breaking-news-country = Pays
 settings-modules-breaking-news-max-age-hours = Âge max des articles
     .description = Masquer les articles plus anciens que ce nombre d'heures (0 affiche tout)
 
+settings-modules-breaking-news-hide-when-no-unread = Masquer si rien de non lu
+    .description = N'afficher le module que lorsqu'il y a des titres non lus
+
 settings-modules-breaking-news-refresh-interval-seconds = Intervalle d'actualisation
     .description = Fréquence d'interrogation des flux (secondes)
 

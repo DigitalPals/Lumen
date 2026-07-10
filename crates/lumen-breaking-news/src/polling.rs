@@ -38,6 +38,9 @@ pub(crate) struct PollingState {
     /// means the topic has never been fetched; its first batch seeds the
     /// set silently instead of notifying.
     seen: Mutex<HashMap<String, HashSet<String>>>,
+    /// Links dismissed via the dropdown's clear button; they stay hidden
+    /// until they naturally leave the feeds.
+    pub(crate) dismissed: Mutex<HashSet<String>>,
 }
 
 pub(crate) struct PollingConfig {
@@ -84,7 +87,7 @@ pub(crate) fn spawn(
                     match refresh(&client, &token, &config).await {
                         Ok(refreshed) => {
                             let fresh = detect_fresh(&state, &refreshed);
-                            publish(&items, refreshed, config.max_items, config.max_age_hours);
+                            publish(&items, &state, refreshed, config.max_items, config.max_age_hours);
                             status.set(BreakingNewsStatus::Loaded);
 
                             if !fresh.is_empty() {
@@ -208,20 +211,41 @@ fn detect_fresh(state: &Arc<PollingState>, refreshed: &[(Topic, Vec<NewsItem>)])
 
 fn publish(
     items: &Property<Vec<Arc<NewsItem>>>,
+    state: &Arc<PollingState>,
     refreshed: Vec<(Topic, Vec<NewsItem>)>,
     max_items: usize,
     max_age_hours: u32,
 ) {
-    let merged = select_breaking(refreshed, max_items, max_age_hours, Utc::now());
+    let merged = if let Ok(mut dismissed) = state.dismissed.lock() {
+        // Dismissed stories that left every feed can never reappear;
+        // dropping them keeps the set bounded.
+        let fetched: HashSet<&str> = refreshed
+            .iter()
+            .flat_map(|(_, topic_items)| topic_items.iter().map(|item| item.link.as_str()))
+            .collect();
+        dismissed.retain(|link| fetched.contains(link.as_str()));
+
+        select_breaking(refreshed, &dismissed, max_items, max_age_hours, Utc::now())
+    } else {
+        select_breaking(
+            refreshed,
+            &HashSet::new(),
+            max_items,
+            max_age_hours,
+            Utc::now(),
+        )
+    };
+
     debug!(count = merged.len(), "breaking news updated");
     items.set(merged);
 }
 
 /// Reduces raw feed results to what counts as breaking: only the head of
-/// each trend-ranked feed, only recent stories, deduplicated across topics
-/// and sorted newest first.
+/// each trend-ranked feed, only recent stories not dismissed by the user,
+/// deduplicated across topics and sorted newest first.
 fn select_breaking(
     refreshed: Vec<(Topic, Vec<NewsItem>)>,
+    dismissed: &HashSet<String>,
     max_items: usize,
     max_age_hours: u32,
     now: chrono::DateTime<Utc>,
@@ -237,7 +261,7 @@ fn select_breaking(
                 item.published
                     .is_none_or(|published| now - published < cutoff)
             });
-            if recent && seen_links.insert(item.link.clone()) {
+            if recent && !dismissed.contains(&item.link) && seen_links.insert(item.link.clone()) {
                 merged.push(Arc::new(item));
             }
         }
@@ -297,7 +321,7 @@ mod tests {
         // Head of the feed but stale: outside the age window.
         feed[1] = item("https://a/stale", 60 * 13, now);
 
-        let selected = select_breaking(vec![(Topic::World, feed)], 40, 12, now);
+        let selected = select_breaking(vec![(Topic::World, feed)], &HashSet::new(), 40, 12, now);
 
         assert_eq!(selected.len(), BREAKING_WINDOW - 1);
         assert!(!selected.iter().any(|i| i.link == "https://a/deep"));
@@ -308,7 +332,7 @@ mod tests {
     fn select_breaking_zero_age_disables_filter() {
         let now = Utc::now();
         let feed = vec![item("https://a/old", 60 * 100, now)];
-        let selected = select_breaking(vec![(Topic::World, feed)], 40, 0, now);
+        let selected = select_breaking(vec![(Topic::World, feed)], &HashSet::new(), 40, 0, now);
         assert_eq!(selected.len(), 1);
     }
 
@@ -317,8 +341,26 @@ mod tests {
         let now = Utc::now();
         let feed_a = vec![item("https://same", 1, now)];
         let feed_b = vec![item("https://same", 1, now)];
-        let selected =
-            select_breaking(vec![(Topic::World, feed_a), (Topic::Ai, feed_b)], 40, 12, now);
+        let selected = select_breaking(
+            vec![(Topic::World, feed_a), (Topic::Ai, feed_b)],
+            &HashSet::new(),
+            40,
+            12,
+            now,
+        );
         assert_eq!(selected.len(), 1);
+    }
+
+    #[test]
+    fn select_breaking_hides_dismissed_links() {
+        let now = Utc::now();
+        let feed = vec![
+            item("https://a/kept", 1, now),
+            item("https://a/cleared", 1, now),
+        ];
+        let dismissed = HashSet::from([String::from("https://a/cleared")]);
+        let selected = select_breaking(vec![(Topic::World, feed)], &dismissed, 40, 12, now);
+        assert_eq!(selected.len(), 1);
+        assert_eq!(selected[0].link, "https://a/kept");
     }
 }

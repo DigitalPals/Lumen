@@ -59,6 +59,7 @@ pub(crate) fn entry(config: &Config) -> LeafEntry {
                     title_key: "settings-section-general",
                     items: vec![
                         toggle(&module.notify),
+                        toggle(&module.hide_when_no_unread),
                         number_u32(&module.refresh_interval_seconds),
                         number_u32(&module.max_items),
                         number_u32(&module.max_age_hours),

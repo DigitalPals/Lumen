@@ -65,6 +65,22 @@ impl Component for BreakingNewsDropdown {
                     label {
                         set_label: &t!("dropdown-breaking-news-title"),
                     },
+                    #[template_child]
+                    actions {
+                        #[template]
+                        GhostButton {
+                            add_css_class: "breaking-news-clear",
+                            #[watch]
+                            set_visible: model.has_items,
+                            connect_clicked[sender] => move |_| {
+                                sender.input(BreakingNewsDropdownMsg::Clear);
+                            },
+                            #[template_child]
+                            label {
+                                set_label: &t!("dropdown-breaking-news-clear"),
+                            },
+                        },
+                    },
                 },
 
                 #[template]
@@ -173,6 +189,10 @@ impl Component for BreakingNewsDropdown {
                     .and_then(|widget| widget.downcast::<gtk::Window>().ok());
                 open_link(&link, parent.as_ref());
                 root.popdown();
+            }
+            BreakingNewsDropdownMsg::Clear => {
+                // Row rebuild arrives through the items watcher.
+                self.news.clear();
             }
         }
     }
