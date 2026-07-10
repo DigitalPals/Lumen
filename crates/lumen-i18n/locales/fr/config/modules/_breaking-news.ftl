@@ -32,6 +32,9 @@ settings-modules-breaking-news-topic-entertainment = Divertissement
 settings-modules-breaking-news-custom-topics = Sujets personnalisés
     .description = Requêtes de recherche séparées par des virgules (ex. "formule 1, rust lang")
 
+settings-modules-breaking-news-subreddits = Subreddits
+    .description = Noms de subreddits suivis via Reddit, séparés par des virgules (ex. "worldnews, nba")
+
 settings-modules-breaking-news-language = Langue
     .description = Langue des flux au format BCP 47 (ex. "fr" ou "nl"), ou "auto" pour détecter depuis la locale du système
 
@@ -41,8 +44,8 @@ settings-modules-breaking-news-country = Pays
 settings-modules-breaking-news-max-age-hours = Âge max des articles
     .description = Masquer les articles plus anciens que ce nombre d'heures (0 affiche tout)
 
-settings-modules-breaking-news-hide-when-no-unread = Masquer si rien de non lu
-    .description = N'afficher le module que lorsqu'il y a des titres non lus
+settings-modules-breaking-news-hide-when-cleared = Masquer après effacement
+    .description = Masquer le module après effacement jusqu'à l'arrivée de nouveaux titres
 
 settings-modules-breaking-news-refresh-interval-seconds = Intervalle d'actualisation
     .description = Fréquence d'interrogation des flux (secondes)

@@ -28,8 +28,11 @@ pub(crate) struct BreakingNewsModule {
     visible: ConfigProperty<bool>,
 }
 
-fn compute_visibility(unread: u32, hide_when_no_unread: bool) -> bool {
-    !hide_when_no_unread || unread > 0
+/// Visibility follows the headline list, not the unread badge: opening the
+/// dropdown resets the badge, and hiding on that would close the popover
+/// the moment it opens. Only clearing (or an empty feed) hides the module.
+fn compute_visibility(has_items: bool, hide_when_cleared: bool) -> bool {
+    !hide_when_cleared || has_items
 }
 
 #[relm4::component(pub(crate))]
@@ -58,8 +61,8 @@ impl Component for BreakingNewsModule {
         let news_config = &config.modules.breaking_news;
 
         let visible = ConfigProperty::new(compute_visibility(
-            init.news.unread.get(),
-            news_config.hide_when_no_unread.get(),
+            !init.news.items.get().is_empty(),
+            news_config.hide_when_cleared.get(),
         ));
 
         let bar_button = BarButton::builder()

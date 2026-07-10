@@ -48,5 +48,12 @@ pub(crate) fn topics_from_config(cfg: &BreakingNewsConfig) -> Vec<Topic> {
         }
     }
 
+    for subreddit in cfg.subreddits.get().split(',') {
+        let subreddit = subreddit.trim();
+        if !subreddit.is_empty() {
+            topics.push(Topic::Subreddit(subreddit.to_owned()));
+        }
+    }
+
     topics
 }

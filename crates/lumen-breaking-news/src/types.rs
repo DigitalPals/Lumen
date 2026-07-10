@@ -26,6 +26,8 @@ pub enum Topic {
     Entertainment,
     /// User-defined search query.
     Custom(String),
+    /// Subreddit hot listing (Reddit).
+    Subreddit(String),
 }
 
 impl Topic {
@@ -42,22 +44,24 @@ impl Topic {
             Self::Health => String::from("health"),
             Self::Entertainment => String::from("entertainment"),
             Self::Custom(query) => format!("custom:{}", query.to_lowercase()),
+            Self::Subreddit(name) => format!("reddit:{}", name.to_lowercase()),
         }
     }
 
     /// Human-readable topic label.
-    pub fn label(&self) -> &str {
+    pub fn label(&self) -> String {
         match self {
-            Self::World => "World",
-            Self::Local => "Local",
-            Self::Business => "Business",
-            Self::Technology => "Technology",
-            Self::Ai => "AI",
-            Self::Sports => "Sports",
-            Self::Science => "Science",
-            Self::Health => "Health",
-            Self::Entertainment => "Entertainment",
-            Self::Custom(query) => query,
+            Self::World => String::from("World"),
+            Self::Local => String::from("Local"),
+            Self::Business => String::from("Business"),
+            Self::Technology => String::from("Technology"),
+            Self::Ai => String::from("AI"),
+            Self::Sports => String::from("Sports"),
+            Self::Science => String::from("Science"),
+            Self::Health => String::from("Health"),
+            Self::Entertainment => String::from("Entertainment"),
+            Self::Custom(query) => query.clone(),
+            Self::Subreddit(name) => format!("r/{name}"),
         }
     }
 }

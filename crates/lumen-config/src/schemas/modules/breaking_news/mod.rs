@@ -60,6 +60,10 @@ pub struct BreakingNewsConfig {
     #[default(String::new())]
     pub custom_topics: ConfigProperty<String>,
 
+    /// Subreddits to follow as comma-separated names (e.g. "worldnews, nba").
+    #[default(String::new())]
+    pub subreddits: ConfigProperty<String>,
+
     /// Feed language as a BCP 47 tag (e.g. "en-US" or "nl"), or "auto" to
     /// detect from the system locale.
     #[default(String::from("auto"))]
@@ -90,10 +94,11 @@ pub struct BreakingNewsConfig {
     #[default(12)]
     pub max_age_hours: ConfigProperty<u32>,
 
-    /// Only show the module while there are unread headlines.
-    #[serde(rename = "hide-when-no-unread")]
+    /// Hide the module while there are no headlines (after clearing, until
+    /// new stories arrive).
+    #[serde(rename = "hide-when-cleared")]
     #[default(false)]
-    pub hide_when_no_unread: ConfigProperty<bool>,
+    pub hide_when_cleared: ConfigProperty<bool>,
 
     /// Format string for the label.
     ///

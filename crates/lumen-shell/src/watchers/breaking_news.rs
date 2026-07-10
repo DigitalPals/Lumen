@@ -43,6 +43,7 @@ fn spawn_topics_watcher(config: &BreakingNewsConfig, news: &Arc<BreakingNewsServ
             .map(|_| ())
             .boxed(),
         config.custom_topics.watch().skip(1).map(|_| ()).boxed(),
+        config.subreddits.watch().skip(1).map(|_| ()).boxed(),
     ]);
 
     tokio::spawn(async move {

@@ -53,13 +53,14 @@ pub(crate) fn entry(config: &Config) -> LeafEntry {
                         toggle(&module.topic_health),
                         toggle(&module.topic_entertainment),
                         text(&module.custom_topics),
+                        text(&module.subreddits),
                     ],
                 },
                 SectionSpec {
                     title_key: "settings-section-general",
                     items: vec![
                         toggle(&module.notify),
-                        toggle(&module.hide_when_no_unread),
+                        toggle(&module.hide_when_cleared),
                         number_u32(&module.refresh_interval_seconds),
                         number_u32(&module.max_items),
                         number_u32(&module.max_age_hours),

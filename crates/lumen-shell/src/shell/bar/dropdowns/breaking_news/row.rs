@@ -80,7 +80,7 @@ impl FactoryComponent for NewsRow {
         if let Some(published) = item.published {
             parts.push(relative_time(published));
         }
-        parts.push(item.topic.label().to_owned());
+        parts.push(item.topic.label());
 
         Self {
             title: item.title.clone(),

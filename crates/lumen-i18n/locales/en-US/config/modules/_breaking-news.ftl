@@ -32,6 +32,9 @@ settings-modules-breaking-news-topic-entertainment = Entertainment News
 settings-modules-breaking-news-custom-topics = Custom Topics
     .description = Comma-separated search queries for extra topics (e.g. "formula 1, rust lang")
 
+settings-modules-breaking-news-subreddits = Subreddits
+    .description = Comma-separated subreddit names followed via Reddit (e.g. "worldnews, nba")
+
 settings-modules-breaking-news-language = Language
     .description = Feed language as a BCP 47 tag (e.g. "en-US" or "nl"), or "auto" to detect from the system locale
 
@@ -41,8 +44,8 @@ settings-modules-breaking-news-country = Country
 settings-modules-breaking-news-max-age-hours = Max Story Age
     .description = Hide stories older than this many hours (0 shows all)
 
-settings-modules-breaking-news-hide-when-no-unread = Hide When Nothing Unread
-    .description = Only show the module while there are unread headlines
+settings-modules-breaking-news-hide-when-cleared = Hide When Cleared
+    .description = Hide the module after clearing until new headlines arrive
 
 settings-modules-breaking-news-refresh-interval-seconds = Refresh Interval
     .description = How often feeds are polled (seconds)

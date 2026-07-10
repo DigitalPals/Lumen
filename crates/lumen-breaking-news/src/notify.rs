@@ -37,7 +37,7 @@ pub(crate) async fn send(connection: &zbus::Connection, item: &NewsItem) -> zbus
 
     let body = match &item.source {
         Some(source) => format!("{source} · {}", item.topic.label()),
-        None => item.topic.label().to_owned(),
+        None => item.topic.label(),
     };
 
     let mut hints: HashMap<&str, Value<'_>> = HashMap::new();

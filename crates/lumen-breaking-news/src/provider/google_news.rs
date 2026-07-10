@@ -75,6 +75,9 @@ fn feed_url(topic: &Topic, language: &str, country: &str) -> String {
             urlencode("artificial intelligence")
         ),
         Topic::Custom(query) => format!("{BASE_URL}/search?q={}&{params}", urlencode(query)),
+        // Subreddit topics are dispatched to the Reddit provider before
+        // reaching this function; searching the name is a safe fallback.
+        Topic::Subreddit(name) => format!("{BASE_URL}/search?q={}&{params}", urlencode(name)),
     }
 }
 
@@ -178,7 +181,7 @@ fn parse_rss(xml: &str, topic: &Topic) -> Result<Vec<NewsItem>> {
 
 /// Resolves character references and the XML predefined entities; unknown
 /// entities are dropped.
-fn resolve_entity(entity: &quick_xml::events::BytesRef<'_>) -> Option<String> {
+pub(crate) fn resolve_entity(entity: &quick_xml::events::BytesRef<'_>) -> Option<String> {
     if let Ok(Some(ch)) = entity.resolve_char_ref() {
         return Some(ch.to_string());
     }
