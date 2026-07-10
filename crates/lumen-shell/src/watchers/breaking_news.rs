@@ -18,6 +18,7 @@ pub fn spawn(services: &ShellServices) {
     spawn_interval_watcher(news_config, &news);
     spawn_notify_watcher(news_config, &news);
     spawn_max_items_watcher(news_config, &news);
+    spawn_max_age_watcher(news_config, &news);
 }
 
 /// Any topic toggle or the custom topic list changing rebuilds the full
@@ -103,6 +104,19 @@ fn spawn_max_items_watcher(config: &BreakingNewsConfig, news: &Arc<BreakingNewsS
 
         while let Some(max_items) = stream.next().await {
             news.set_max_items(max_items as usize);
+        }
+    });
+}
+
+fn spawn_max_age_watcher(config: &BreakingNewsConfig, news: &Arc<BreakingNewsService>) {
+    let mut stream = config.max_age_hours.watch();
+    let news = news.clone();
+
+    tokio::spawn(async move {
+        stream.next().await;
+
+        while let Some(max_age_hours) = stream.next().await {
+            news.set_max_age_hours(max_age_hours);
         }
     });
 }

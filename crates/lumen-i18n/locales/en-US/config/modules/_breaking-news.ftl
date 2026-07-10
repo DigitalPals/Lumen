@@ -33,10 +33,13 @@ settings-modules-breaking-news-custom-topics = Custom Topics
     .description = Comma-separated search queries for extra topics (e.g. "formula 1, rust lang")
 
 settings-modules-breaking-news-language = Language
-    .description = Feed language as a BCP 47 tag (e.g. "en-US" or "nl")
+    .description = Feed language as a BCP 47 tag (e.g. "en-US" or "nl"), or "auto" to detect from the system locale
 
 settings-modules-breaking-news-country = Country
-    .description = Feed country as an ISO 3166-1 alpha-2 code (e.g. "US" or "NL")
+    .description = Feed country as an ISO 3166-1 alpha-2 code (e.g. "US" or "NL"), or "auto" to detect from the system locale. Local news uses this country's edition
+
+settings-modules-breaking-news-max-age-hours = Max Story Age
+    .description = Hide stories older than this many hours (0 shows all)
 
 settings-modules-breaking-news-refresh-interval-seconds = Refresh Interval
     .description = How often feeds are polled (seconds)

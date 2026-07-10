@@ -47,6 +47,8 @@ pub(crate) struct PollingConfig {
     pub poll_interval: Duration,
     pub notify: bool,
     pub max_items: usize,
+    /// Hide stories older than this many hours; 0 disables the age filter.
+    pub max_age_hours: u32,
 }
 
 pub(crate) fn spawn(
@@ -82,7 +84,7 @@ pub(crate) fn spawn(
                     match refresh(&client, &token, &config).await {
                         Ok(refreshed) => {
                             let fresh = detect_fresh(&state, &refreshed);
-                            publish(&items, refreshed, config.max_items);
+                            publish(&items, refreshed, config.max_items, config.max_age_hours);
                             status.set(BreakingNewsStatus::Loaded);
 
                             if !fresh.is_empty() {
@@ -204,13 +206,38 @@ fn detect_fresh(state: &Arc<PollingState>, refreshed: &[(Topic, Vec<NewsItem>)])
     fresh
 }
 
-fn publish(items: &Property<Vec<Arc<NewsItem>>>, refreshed: Vec<(Topic, Vec<NewsItem>)>, max_items: usize) {
+fn publish(
+    items: &Property<Vec<Arc<NewsItem>>>,
+    refreshed: Vec<(Topic, Vec<NewsItem>)>,
+    max_items: usize,
+    max_age_hours: u32,
+) {
+    let merged = select_breaking(refreshed, max_items, max_age_hours, Utc::now());
+    debug!(count = merged.len(), "breaking news updated");
+    items.set(merged);
+}
+
+/// Reduces raw feed results to what counts as breaking: only the head of
+/// each trend-ranked feed, only recent stories, deduplicated across topics
+/// and sorted newest first.
+fn select_breaking(
+    refreshed: Vec<(Topic, Vec<NewsItem>)>,
+    max_items: usize,
+    max_age_hours: u32,
+    now: chrono::DateTime<Utc>,
+) -> Vec<Arc<NewsItem>> {
+    let cutoff = (max_age_hours > 0).then(|| chrono::Duration::hours(i64::from(max_age_hours)));
+
     let mut merged: Vec<Arc<NewsItem>> = Vec::new();
     let mut seen_links = HashSet::new();
 
     for (_, topic_items) in refreshed {
-        for item in topic_items {
-            if seen_links.insert(item.link.clone()) {
+        for item in topic_items.into_iter().take(BREAKING_WINDOW) {
+            let recent = cutoff.is_none_or(|cutoff| {
+                item.published
+                    .is_none_or(|published| now - published < cutoff)
+            });
+            if recent && seen_links.insert(item.link.clone()) {
                 merged.push(Arc::new(item));
             }
         }
@@ -218,9 +245,7 @@ fn publish(items: &Property<Vec<Arc<NewsItem>>>, refreshed: Vec<(Topic, Vec<News
 
     merged.sort_by(|a, b| b.published.cmp(&a.published));
     merged.truncate(max_items);
-
-    debug!(count = merged.len(), "breaking news updated");
-    items.set(merged);
+    merged
 }
 
 async fn announce(connection: &zbus::Connection, fresh: &[NewsItem]) {
@@ -243,5 +268,57 @@ impl From<&Error> for BreakingNewsErrorKind {
             Error::RateLimited { .. } => Self::RateLimited,
             Error::ProviderStatus { .. } | Error::Parse { .. } => Self::Other,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn item(link: &str, minutes_old: i64, now: chrono::DateTime<Utc>) -> NewsItem {
+        NewsItem {
+            id: link.to_owned(),
+            title: link.to_owned(),
+            link: link.to_owned(),
+            source: None,
+            topic: Topic::World,
+            published: Some(now - chrono::Duration::minutes(minutes_old)),
+        }
+    }
+
+    #[test]
+    fn select_breaking_keeps_only_feed_head_and_recent() {
+        let now = Utc::now();
+        let mut feed: Vec<NewsItem> = (0..40)
+            .map(|i| item(&format!("https://a/{i}"), i, now))
+            .collect();
+        // Deep in the feed but brand new: outside the breaking window.
+        feed.push(item("https://a/deep", 0, now));
+        // Head of the feed but stale: outside the age window.
+        feed[1] = item("https://a/stale", 60 * 13, now);
+
+        let selected = select_breaking(vec![(Topic::World, feed)], 40, 12, now);
+
+        assert_eq!(selected.len(), BREAKING_WINDOW - 1);
+        assert!(!selected.iter().any(|i| i.link == "https://a/deep"));
+        assert!(!selected.iter().any(|i| i.link == "https://a/stale"));
+    }
+
+    #[test]
+    fn select_breaking_zero_age_disables_filter() {
+        let now = Utc::now();
+        let feed = vec![item("https://a/old", 60 * 100, now)];
+        let selected = select_breaking(vec![(Topic::World, feed)], 40, 0, now);
+        assert_eq!(selected.len(), 1);
+    }
+
+    #[test]
+    fn select_breaking_dedups_across_topics() {
+        let now = Utc::now();
+        let feed_a = vec![item("https://same", 1, now)];
+        let feed_b = vec![item("https://same", 1, now)];
+        let selected =
+            select_breaking(vec![(Topic::World, feed_a), (Topic::Ai, feed_b)], 40, 12, now);
+        assert_eq!(selected.len(), 1);
     }
 }

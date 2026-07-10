@@ -9,6 +9,7 @@ use tracing::debug;
 
 use crate::{
     builder::BreakingNewsServiceBuilder,
+    locale,
     polling::{self, PollingConfig, PollingState},
     types::{NewsItem, Topic},
 };
@@ -57,6 +58,7 @@ pub struct BreakingNewsService {
     pub(crate) country: RwLock<String>,
     pub(crate) notify: RwLock<bool>,
     pub(crate) max_items: RwLock<usize>,
+    pub(crate) max_age_hours: RwLock<u32>,
     pub(crate) state: Arc<PollingState>,
 
     /// Latest headlines across subscribed topics, newest first.
@@ -94,7 +96,8 @@ impl BreakingNewsService {
     }
 
     /// Updates the feed language (BCP 47 tag) and country (ISO 3166-1
-    /// alpha-2 code).
+    /// alpha-2 code). Either value may be `"auto"` to detect from the
+    /// POSIX locale environment.
     pub fn set_locale(&self, language: String, country: String) {
         debug!(%language, %country, "Updating breaking news locale");
         if let Ok(mut guard) = self.language.write() {
@@ -124,6 +127,15 @@ impl BreakingNewsService {
         self.restart_polling();
     }
 
+    /// Hides stories older than this many hours; 0 disables the age filter.
+    pub fn set_max_age_hours(&self, max_age_hours: u32) {
+        debug!(max_age_hours, "Updating breaking news age filter");
+        if let Ok(mut guard) = self.max_age_hours.write() {
+            *guard = max_age_hours;
+        }
+        self.restart_polling();
+    }
+
     /// Resets the unread counter (e.g. when the dropdown is opened).
     pub fn mark_read(&self) {
         if self.unread.get() != 0 {
@@ -140,16 +152,20 @@ impl BreakingNewsService {
                 .read()
                 .map(|guard| guard.clone())
                 .unwrap_or_default(),
-            language: self
-                .language
-                .read()
-                .map(|guard| guard.clone())
-                .unwrap_or_else(|_| String::from("en-US")),
-            country: self
-                .country
-                .read()
-                .map(|guard| guard.clone())
-                .unwrap_or_else(|_| String::from("US")),
+            language: locale::resolve_language(
+                &self
+                    .language
+                    .read()
+                    .map(|guard| guard.clone())
+                    .unwrap_or_else(|_| String::from(locale::AUTO)),
+            ),
+            country: locale::resolve_country(
+                &self
+                    .country
+                    .read()
+                    .map(|guard| guard.clone())
+                    .unwrap_or_else(|_| String::from(locale::AUTO)),
+            ),
             poll_interval: self
                 .poll_interval
                 .read()
@@ -157,6 +173,7 @@ impl BreakingNewsService {
                 .unwrap_or(Duration::from_secs(300)),
             notify: self.notify.read().map(|guard| *guard).unwrap_or(true),
             max_items: self.max_items.read().map(|guard| *guard).unwrap_or(40),
+            max_age_hours: self.max_age_hours.read().map(|guard| *guard).unwrap_or(12),
         };
 
         let new_token = self.cancellation_token.child_token();

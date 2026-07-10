@@ -33,10 +33,13 @@ settings-modules-breaking-news-custom-topics = Sujets personnalisés
     .description = Requêtes de recherche séparées par des virgules (ex. "formule 1, rust lang")
 
 settings-modules-breaking-news-language = Langue
-    .description = Langue des flux au format BCP 47 (ex. "fr" ou "nl")
+    .description = Langue des flux au format BCP 47 (ex. "fr" ou "nl"), ou "auto" pour détecter depuis la locale du système
 
 settings-modules-breaking-news-country = Pays
-    .description = Pays des flux au format ISO 3166-1 alpha-2 (ex. "FR" ou "NL")
+    .description = Pays des flux au format ISO 3166-1 alpha-2 (ex. "FR" ou "NL"), ou "auto" pour détecter depuis la locale du système. Les actualités locales utilisent l'édition de ce pays
+
+settings-modules-breaking-news-max-age-hours = Âge max des articles
+    .description = Masquer les articles plus anciens que ce nombre d'heures (0 affiche tout)
 
 settings-modules-breaking-news-refresh-interval-seconds = Intervalle d'actualisation
     .description = Fréquence d'interrogation des flux (secondes)

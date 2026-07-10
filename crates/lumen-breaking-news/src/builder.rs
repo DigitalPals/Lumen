@@ -8,6 +8,7 @@ use tokio_util::sync::CancellationToken;
 use tracing::instrument;
 
 use crate::{
+    locale,
     polling::{self, PollingConfig, PollingState},
     service::{BreakingNewsService, BreakingNewsStatus},
     types::Topic,
@@ -15,6 +16,7 @@ use crate::{
 
 const DEFAULT_POLL_INTERVAL: Duration = Duration::from_secs(5 * 60);
 const DEFAULT_MAX_ITEMS: usize = 40;
+const DEFAULT_MAX_AGE_HOURS: u32 = 12;
 
 /// Builder for configuring a [`BreakingNewsService`].
 pub struct BreakingNewsServiceBuilder {
@@ -24,21 +26,23 @@ pub struct BreakingNewsServiceBuilder {
     country: String,
     notify: bool,
     max_items: usize,
+    max_age_hours: u32,
 }
 
 impl BreakingNewsServiceBuilder {
     /// Creates a new builder with default configuration.
     ///
-    /// Defaults to the World topic with a 5-minute polling interval and
-    /// notifications enabled.
+    /// Defaults to the World topic with a 5-minute polling interval,
+    /// notifications enabled, and locale auto-detection.
     pub fn new() -> Self {
         Self {
             poll_interval: DEFAULT_POLL_INTERVAL,
             topics: vec![Topic::World],
-            language: String::from("en-US"),
-            country: String::from("US"),
+            language: String::from(locale::AUTO),
+            country: String::from(locale::AUTO),
             notify: true,
             max_items: DEFAULT_MAX_ITEMS,
+            max_age_hours: DEFAULT_MAX_AGE_HOURS,
         }
     }
 
@@ -54,13 +58,15 @@ impl BreakingNewsServiceBuilder {
         self
     }
 
-    /// Sets the feed language (BCP 47 tag, e.g. `en-US` or `nl`).
+    /// Sets the feed language (BCP 47 tag, e.g. `en-US` or `nl`), or
+    /// `auto` to detect from the POSIX locale environment.
     pub fn language(mut self, language: impl Into<String>) -> Self {
         self.language = language.into();
         self
     }
 
-    /// Sets the feed country (ISO 3166-1 alpha-2 code, e.g. `US` or `NL`).
+    /// Sets the feed country (ISO 3166-1 alpha-2 code, e.g. `US` or `NL`),
+    /// or `auto` to detect from the POSIX locale environment.
     pub fn country(mut self, country: impl Into<String>) -> Self {
         self.country = country.into();
         self
@@ -78,6 +84,12 @@ impl BreakingNewsServiceBuilder {
         self
     }
 
+    /// Hides stories older than this many hours; 0 disables the age filter.
+    pub fn max_age_hours(mut self, max_age_hours: u32) -> Self {
+        self.max_age_hours = max_age_hours;
+        self
+    }
+
     /// Builds the service and starts the background polling task.
     #[instrument(skip_all, name = "BreakingNewsService::build")]
     pub fn build(self) -> BreakingNewsService {
@@ -89,11 +101,12 @@ impl BreakingNewsServiceBuilder {
 
         let config = PollingConfig {
             topics: self.topics.clone(),
-            language: self.language.clone(),
-            country: self.country.clone(),
+            language: locale::resolve_language(&self.language),
+            country: locale::resolve_country(&self.country),
             poll_interval: self.poll_interval,
             notify: self.notify,
             max_items: self.max_items,
+            max_age_hours: self.max_age_hours,
         };
 
         let polling_token = cancellation_token.child_token();
@@ -115,6 +128,7 @@ impl BreakingNewsServiceBuilder {
             country: RwLock::new(self.country),
             notify: RwLock::new(self.notify),
             max_items: RwLock::new(self.max_items),
+            max_age_hours: RwLock::new(self.max_age_hours),
             state,
             items,
             unread,

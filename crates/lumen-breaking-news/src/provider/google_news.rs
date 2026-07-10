@@ -54,7 +54,14 @@ fn feed_url(topic: &Topic, language: &str, country: &str) -> String {
 
     match topic {
         Topic::World => format!("{BASE_URL}/headlines/section/topic/WORLD?{params}"),
-        Topic::Local => format!("{BASE_URL}/headlines/section/topic/NATION?{params}"),
+        // National feeds only exist in the country's own edition language;
+        // e.g. NL:en is empty while NL:nl carries NOS/Telegraaf.
+        Topic::Local => {
+            let local_lang = crate::locale::local_language(country);
+            format!(
+                "{BASE_URL}/headlines/section/topic/NATION?hl={local_lang}&gl={country}&ceid={country}:{local_lang}"
+            )
+        }
         Topic::Business => format!("{BASE_URL}/headlines/section/topic/BUSINESS?{params}"),
         Topic::Technology => format!("{BASE_URL}/headlines/section/topic/TECHNOLOGY?{params}"),
         Topic::Sports => format!("{BASE_URL}/headlines/section/topic/SPORTS?{params}"),
@@ -288,5 +295,15 @@ mod tests {
         let url = feed_url(&Topic::Custom(String::from("formula 1")), "en-US", "US");
         assert!(url.contains("q=formula+1"));
         assert!(url.contains("ceid=US:en"));
+    }
+
+    #[test]
+    fn local_topic_uses_country_edition() {
+        let url = feed_url(&Topic::Local, "en-US", "NL");
+        assert!(url.contains("hl=nl"));
+        assert!(url.contains("ceid=NL:nl"));
+
+        let world = feed_url(&Topic::World, "en-US", "NL");
+        assert!(world.contains("hl=en-US"));
     }
 }

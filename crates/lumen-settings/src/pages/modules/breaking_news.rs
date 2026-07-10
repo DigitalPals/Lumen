@@ -61,6 +61,7 @@ pub(crate) fn entry(config: &Config) -> LeafEntry {
                         toggle(&module.notify),
                         number_u32(&module.refresh_interval_seconds),
                         number_u32(&module.max_items),
+                        number_u32(&module.max_age_hours),
                         text(&module.language),
                         text(&module.country),
                         text(&module.format),

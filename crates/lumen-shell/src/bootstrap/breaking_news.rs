@@ -16,6 +16,7 @@ pub(super) fn build_breaking_news_service(modules: &ModulesConfig) -> Arc<Breaki
             )))
             .notify(cfg.notify.get())
             .max_items(cfg.max_items.get() as usize)
+            .max_age_hours(cfg.max_age_hours.get())
             .build(),
     )
 }

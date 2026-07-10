@@ -60,12 +60,15 @@ pub struct BreakingNewsConfig {
     #[default(String::new())]
     pub custom_topics: ConfigProperty<String>,
 
-    /// Feed language as a BCP 47 tag (e.g. "en-US" or "nl").
-    #[default(String::from("en-US"))]
+    /// Feed language as a BCP 47 tag (e.g. "en-US" or "nl"), or "auto" to
+    /// detect from the system locale.
+    #[default(String::from("auto"))]
     pub language: ConfigProperty<String>,
 
-    /// Feed country as an ISO 3166-1 alpha-2 code (e.g. "US" or "NL").
-    #[default(String::from("US"))]
+    /// Feed country as an ISO 3166-1 alpha-2 code (e.g. "US" or "NL"), or
+    /// "auto" to detect from the system locale. The Local topic uses this
+    /// country's own news edition.
+    #[default(String::from("auto"))]
     pub country: ConfigProperty<String>,
 
     /// Polling interval in seconds.
@@ -81,6 +84,11 @@ pub struct BreakingNewsConfig {
     #[serde(rename = "max-items")]
     #[default(40)]
     pub max_items: ConfigProperty<u32>,
+
+    /// Hide stories older than this many hours. Set to 0 to show all.
+    #[serde(rename = "max-age-hours")]
+    #[default(12)]
+    pub max_age_hours: ConfigProperty<u32>,
 
     /// Format string for the label.
     ///

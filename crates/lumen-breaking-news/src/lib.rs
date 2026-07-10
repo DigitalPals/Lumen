@@ -39,6 +39,7 @@ mod builder;
 /// Breaking news error types and result aliases.
 pub mod error;
 
+mod locale;
 mod notify;
 pub(crate) mod polling;
 
