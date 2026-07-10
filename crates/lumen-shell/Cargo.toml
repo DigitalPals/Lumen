@@ -39,6 +39,7 @@ evdev = { version = "0.13", features = ["stream-trait"] }
 lumen-audio.workspace = true
 lumen-battery.workspace = true
 lumen-bluetooth.workspace = true
+lumen-breaking-news.workspace = true
 lumen-brightness.workspace = true
 lumen-cava.workspace = true
 lumen-config.workspace = true

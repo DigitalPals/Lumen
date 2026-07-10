@@ -2,6 +2,7 @@ mod types;
 
 mod battery;
 mod bluetooth;
+mod breaking_news;
 mod brightness;
 mod cava;
 mod clock;
@@ -35,6 +36,7 @@ mod world_clock;
 
 pub use battery::BatteryConfig;
 pub use bluetooth::BluetoothConfig;
+pub use breaking_news::BreakingNewsConfig;
 pub use brightness::BrightnessConfig;
 pub use cava::{
     BarCount as CavaBarCount, CavaConfig, CavaDirection, CavaInput, CavaStyle,
@@ -86,6 +88,9 @@ pub struct ModulesConfig {
     pub battery: BatteryConfig,
     /// Bluetooth connection module.
     pub bluetooth: BluetoothConfig,
+    /// Breaking news headlines module.
+    #[serde(rename = "breaking-news")]
+    pub breaking_news: BreakingNewsConfig,
     /// Backlight brightness module.
     pub brightness: BrightnessConfig,
     /// Cava audio visualizer module.

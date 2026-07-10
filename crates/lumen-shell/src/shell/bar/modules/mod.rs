@@ -1,5 +1,6 @@
 mod battery;
 mod bluetooth;
+mod breaking_news;
 mod brightness;
 mod cava;
 mod clock;
@@ -65,6 +66,7 @@ macro_rules! register_modules {
 register_modules! {
     Battery => battery::Factory,
     Bluetooth => bluetooth::Factory,
+    BreakingNews => breaking_news::Factory,
     Brightness => brightness::Factory,
     Cava => cava::Factory,
     Clock => clock::Factory,

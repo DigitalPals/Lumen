@@ -3,6 +3,7 @@ use std::sync::Arc;
 use lumen_audio::AudioService;
 use lumen_battery::BatteryService;
 use lumen_bluetooth::BluetoothService;
+use lumen_breaking_news::BreakingNewsService;
 use lumen_brightness::BrightnessService;
 use lumen_config::ConfigService;
 use lumen_core::DeferredService;
@@ -30,6 +31,7 @@ pub(crate) struct ShellServices {
     pub audio: Option<Arc<AudioService>>,
     pub battery: Option<Arc<BatteryService>>,
     pub bluetooth: DeferredService<BluetoothService>,
+    pub breaking_news: Arc<BreakingNewsService>,
     pub brightness: Option<Arc<BrightnessService>>,
     pub config: Arc<ConfigService>,
     pub hyprland: Option<Arc<HyprlandService>>,

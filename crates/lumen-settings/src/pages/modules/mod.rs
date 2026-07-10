@@ -2,6 +2,7 @@
 
 mod battery;
 mod bluetooth;
+mod breaking_news;
 mod brightness;
 mod cava;
 mod clock;
@@ -40,6 +41,7 @@ pub(crate) fn factories() -> Vec<fn(&Config) -> LeafEntry> {
     vec![
         battery::entry,
         bluetooth::entry,
+        breaking_news::entry,
         brightness::entry,
         cava::entry,
         clock::entry,

@@ -2340,6 +2340,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "lumen-breaking-news"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "lumen-core",
+ "quick-xml",
+ "reqwest",
+ "thiserror 2.0.18",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "zbus",
+]
+
+[[package]]
 name = "lumen-brightness"
 version = "0.1.2"
 dependencies = [
@@ -2669,6 +2684,7 @@ dependencies = [
  "lumen-audio",
  "lumen-battery",
  "lumen-bluetooth",
+ "lumen-breaking-news",
  "lumen-brightness",
  "lumen-cava",
  "lumen-config",

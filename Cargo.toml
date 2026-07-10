@@ -4,6 +4,7 @@ members = [
 	"crates/lumen-audio",
 	"crates/lumen-battery",
 	"crates/lumen-bluetooth",
+	"crates/lumen-breaking-news",
 	"crates/lumen-brightness",
 	"crates/lumen-cava",
 	"crates/lumen-config",
@@ -80,6 +81,7 @@ niri-ipc = "=25.11.0"
 notify = "8"
 palette = "0.7"
 png = "0.18"
+quick-xml = "0.39"
 rand = "0.9.2"
 relm4 = { version = "0.11", features = ["macros"] }
 reqwest = { version = "0.13", default-features = false, features = [
@@ -119,6 +121,7 @@ zbus = { version = "5.11.0", default-features = false, features = ["tokio"] }
 lumen-audio = { path = "crates/lumen-audio" }
 lumen-battery = { path = "crates/lumen-battery" }
 lumen-bluetooth = { path = "crates/lumen-bluetooth" }
+lumen-breaking-news = { path = "crates/lumen-breaking-news" }
 lumen-brightness = { path = "crates/lumen-brightness" }
 lumen-cava = { path = "crates/lumen-cava", features = ["vendored"] }
 lumen-core = { path = "crates/lumen-core" }

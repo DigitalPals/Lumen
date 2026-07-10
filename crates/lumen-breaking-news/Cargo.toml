@@ -1,0 +1,22 @@
+[package]
+name = "lumen-breaking-news"
+description = "Breaking news service polling trending headlines per topic"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+
+[dependencies]
+chrono.workspace = true
+quick-xml.workspace = true
+reqwest.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+zbus.workspace = true
+lumen-core.workspace = true
+
+[lints]
+workspace = true

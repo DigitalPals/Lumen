@@ -1,6 +1,7 @@
 mod audio;
 mod battery;
 mod bluetooth;
+mod breaking_news;
 mod brightness;
 mod calendar;
 mod dashboard;
@@ -45,6 +46,7 @@ register_dropdowns! {
     "audio" => audio::Factory,
     "battery" => battery::Factory,
     "bluetooth" => bluetooth::Factory,
+    "breaking-news" => breaking_news::Factory,
     "brightness" => brightness::Factory,
     "calendar" => calendar::Factory,
     "dashboard" => dashboard::Factory,

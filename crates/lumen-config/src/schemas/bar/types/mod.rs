@@ -203,6 +203,8 @@ pub enum BarModule {
     Battery,
     /// Bluetooth connection status and devices.
     Bluetooth,
+    /// Breaking news headlines for subscribed topics.
+    BreakingNews,
     /// Backlight brightness control.
     Brightness,
     /// Audio frequency visualizer.
@@ -299,6 +301,7 @@ impl BarModule {
         match self {
             Self::Battery => "battery",
             Self::Bluetooth => "bluetooth",
+            Self::BreakingNews => "breaking-news",
             Self::Brightness => "brightness",
             Self::Cava => "cava",
             Self::Clock => "clock",
@@ -337,6 +340,7 @@ impl BarModule {
         let module = match s {
             "battery" => Self::Battery,
             "bluetooth" => Self::Bluetooth,
+            "breaking-news" => Self::BreakingNews,
             "brightness" => Self::Brightness,
             "cava" => Self::Cava,
             "clock" => Self::Clock,
@@ -426,6 +430,7 @@ impl fmt::Display for BarModule {
 const BUILTIN_MODULES: &[&str] = &[
     "battery",
     "bluetooth",
+    "breaking-news",
     "brightness",
     "cava",
     "clock",

@@ -1,3 +1,4 @@
+mod breaking_news;
 mod color_extractor;
 mod css;
 mod location;
@@ -18,6 +19,7 @@ use relm4::ComponentSender;
 use crate::shell::{Shell, ShellCmd, ShellServices};
 
 pub(crate) fn init(sender: &ComponentSender<Shell>, services: &ShellServices) {
+    breaking_news::spawn(services);
     css::spawn(sender, services);
     location::spawn(sender, services);
     monitors::spawn(sender);
