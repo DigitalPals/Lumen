@@ -2,7 +2,7 @@
 //!
 //! Reddit blocks anonymous access to its `.json` listings (HTTP 403) but
 //! keeps the `.rss` feeds open for feed readers, so this provider parses
-//! the Atom feed of a subreddit's hot listing. Link posts carry the
+//! the Atom feed of a subreddit's ranked listing. Link posts carry the
 //! external article URL inside the entry's content HTML as the `[link]`
 //! anchor; self posts fall back to the Reddit comments page.
 
@@ -11,13 +11,42 @@ use quick_xml::{Reader, events::Event};
 
 use crate::{
     error::{Error, Result},
-    types::{NewsItem, Topic},
+    types::{NewsItem, SortMode},
 };
 
 const PROVIDER: &str = "Reddit";
-const USER_AGENT: &str = "linux:lumen-shell (breaking-news bar module)";
+// Reddit's API etiquette asks for a unique, versioned user agent;
+// unidentified clients get stricter rate limits.
+const USER_AGENT: &str = concat!(
+    "linux:lumen-shell:v",
+    env!("CARGO_PKG_VERSION"),
+    " (breaking-news bar module)"
+);
 
-/// Fetches the hot listing of a subreddit as Atom.
+/// Extracts the `Retry-After` header of a 429 response, clamped to a
+/// sane range.
+fn retry_after(response: &reqwest::Response) -> Option<std::time::Duration> {
+    let seconds = response
+        .headers()
+        .get("retry-after")?
+        .to_str()
+        .ok()?
+        .trim()
+        .parse::<u64>()
+        .ok()?;
+    Some(std::time::Duration::from_secs(seconds.clamp(1, 600)))
+}
+
+fn status_error(response: &reqwest::Response) -> Error {
+    let status = response.status();
+    if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
+        Error::rate_limited(PROVIDER, retry_after(response))
+    } else {
+        Error::status(PROVIDER, status)
+    }
+}
+
+/// Fetches a ranked listing of a subreddit as Atom.
 ///
 /// # Errors
 ///
@@ -27,10 +56,17 @@ const USER_AGENT: &str = "linux:lumen-shell (breaking-news bar module)";
 pub async fn fetch_subreddit(
     client: &reqwest::Client,
     subreddit: &str,
-    topic: &Topic,
+    sort: SortMode,
 ) -> Result<Vec<NewsItem>> {
     let name = sanitize_subreddit(subreddit);
-    let url = format!("https://www.reddit.com/r/{name}/hot/.rss?limit=25");
+    let listing = match sort {
+        SortMode::Hot => "hot/.rss?limit=25",
+        SortMode::Rising => "rising/.rss?limit=25",
+        SortMode::TopHour => "top/.rss?t=hour&limit=25",
+        SortMode::TopDay => "top/.rss?t=day&limit=25",
+        SortMode::New => "new/.rss?limit=25",
+    };
+    let url = format!("https://www.reddit.com/r/{name}/{listing}");
 
     let response = client
         .get(&url)
@@ -39,9 +75,8 @@ pub async fn fetch_subreddit(
         .await
         .map_err(|err| Error::http(PROVIDER, err))?;
 
-    let status = response.status();
-    if !status.is_success() {
-        return Err(Error::status(PROVIDER, status));
+    if !response.status().is_success() {
+        return Err(status_error(&response));
     }
 
     let body = response
@@ -49,7 +84,7 @@ pub async fn fetch_subreddit(
         .await
         .map_err(|err| Error::http(PROVIDER, err))?;
 
-    parse_atom(&body, topic)
+    parse_atom(&body, subreddit)
 }
 
 /// A subreddit found via [`search_subreddits`].
@@ -68,13 +103,10 @@ pub struct Subreddit {
 ///
 /// Returns an error when the request fails, Reddit answers with a
 /// non-success status, or the response is not a parseable Atom document.
-pub async fn search_subreddits(
-    client: &reqwest::Client,
-    query: &str,
-) -> Result<Vec<Subreddit>> {
+pub async fn search_subreddits(client: &reqwest::Client, query: &str) -> Result<Vec<Subreddit>> {
     let url = format!(
         "https://www.reddit.com/subreddits/search.rss?q={}&limit=10",
-        super::google_news::urlencode(query)
+        urlencode(query)
     );
 
     let response = client
@@ -84,9 +116,8 @@ pub async fn search_subreddits(
         .await
         .map_err(|err| Error::http(PROVIDER, err))?;
 
-    let status = response.status();
-    if !status.is_success() {
-        return Err(Error::status(PROVIDER, status));
+    if !response.status().is_success() {
+        return Err(status_error(&response));
     }
 
     let body = response
@@ -95,6 +126,40 @@ pub async fn search_subreddits(
         .map_err(|err| Error::http(PROVIDER, err))?;
 
     parse_subreddit_search(&body)
+}
+
+fn urlencode(value: &str) -> String {
+    let mut encoded = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                encoded.push(byte as char);
+            }
+            b' ' => encoded.push('+'),
+            _ => {
+                encoded.push('%');
+                encoded.push_str(&format!("{byte:02X}"));
+            }
+        }
+    }
+    encoded
+}
+
+/// Resolves character references and the XML predefined entities; unknown
+/// entities are dropped.
+fn resolve_entity(entity: &quick_xml::events::BytesRef<'_>) -> Option<String> {
+    if let Ok(Some(ch)) = entity.resolve_char_ref() {
+        return Some(ch.to_string());
+    }
+
+    match entity.decode().ok()?.as_ref() {
+        "amp" => Some(String::from("&")),
+        "lt" => Some(String::from("<")),
+        "gt" => Some(String::from(">")),
+        "quot" => Some(String::from("\"")),
+        "apos" => Some(String::from("'")),
+        _ => None,
+    }
 }
 
 fn parse_subreddit_search(xml: &str) -> Result<Vec<Subreddit>> {
@@ -148,9 +213,7 @@ fn parse_subreddit_search(xml: &str) -> Result<Vec<Subreddit>> {
                 }
             }
             Ok(Event::GeneralRef(entity)) => {
-                if in_title
-                    && let Some(resolved) = super::google_news::resolve_entity(&entity)
-                {
+                if in_title && let Some(resolved) = resolve_entity(&entity) {
                     title.push_str(&resolved);
                 }
             }
@@ -202,7 +265,7 @@ struct PartialEntry {
     content: String,
 }
 
-fn parse_atom(xml: &str, topic: &Topic) -> Result<Vec<NewsItem>> {
+fn parse_atom(xml: &str, subreddit: &str) -> Result<Vec<NewsItem>> {
     let mut reader = Reader::from_str(xml);
 
     let mut items = Vec::new();
@@ -240,7 +303,7 @@ fn parse_atom(xml: &str, topic: &Topic) -> Result<Vec<NewsItem>> {
             Ok(Event::End(end)) => {
                 if end.local_name().as_ref() == b"entry" {
                     in_entry = false;
-                    if let Some(item) = finish_entry(std::mem::take(&mut current), topic) {
+                    if let Some(item) = finish_entry(std::mem::take(&mut current), subreddit) {
                         items.push(item);
                     }
                 }
@@ -260,7 +323,7 @@ fn parse_atom(xml: &str, topic: &Topic) -> Result<Vec<NewsItem>> {
             }
             Ok(Event::GeneralRef(entity)) => {
                 if let Some(field) = field
-                    && let Some(resolved) = super::google_news::resolve_entity(&entity)
+                    && let Some(resolved) = resolve_entity(&entity)
                 {
                     append_field(&mut current, field, &resolved);
                 }
@@ -297,7 +360,7 @@ fn append_field(entry: &mut PartialEntry, field: Field, value: &str) {
     target.push_str(value);
 }
 
-fn finish_entry(entry: PartialEntry, topic: &Topic) -> Option<NewsItem> {
+fn finish_entry(entry: PartialEntry, subreddit: &str) -> Option<NewsItem> {
     let title = entry.title.trim().to_owned();
     let comments_link = entry.comments_link.trim().to_owned();
     if title.is_empty() || comments_link.is_empty() {
@@ -307,11 +370,12 @@ fn finish_entry(entry: PartialEntry, topic: &Topic) -> Option<NewsItem> {
     let external = extract_external_link(&entry.content).filter(|url| url != &comments_link);
     let link = external.clone().unwrap_or_else(|| comments_link.clone());
     let source = external.as_deref().and_then(domain_of);
+    let excerpt = extract_excerpt(&entry.content);
 
     let id = {
         let trimmed = entry.id.trim();
         if trimmed.is_empty() {
-            comments_link
+            comments_link.clone()
         } else {
             trimmed.to_owned()
         }
@@ -325,10 +389,64 @@ fn finish_entry(entry: PartialEntry, topic: &Topic) -> Option<NewsItem> {
         id,
         title,
         link,
+        comments: comments_link,
         source,
-        topic: topic.clone(),
+        subreddit: subreddit.to_owned(),
         published,
+        excerpt,
     })
+}
+
+/// Longest excerpt kept for the dropdown preview, in characters.
+const EXCERPT_MAX_CHARS: usize = 500;
+
+/// Extracts the self-text body from an entry's content HTML as plain
+/// text. Reddit wraps it in `<!-- SC_OFF --><div class="md">…</div>
+/// <!-- SC_ON -->`; link posts carry no such block.
+fn extract_excerpt(content_html: &str) -> Option<String> {
+    let start = content_html.find("<!-- SC_OFF -->")?;
+    let end = content_html[start..].find("<!-- SC_ON -->")? + start;
+    // Only block-level boundaries become whitespace; inline tags like
+    // <em> must not split words.
+    let block = content_html[start..end]
+        .replace("</p>", "</p> ")
+        .replace("</li>", "</li> ")
+        .replace("<br", " <br");
+
+    let mut text = String::new();
+    let mut in_tag = false;
+    for ch in block.chars() {
+        match ch {
+            '<' => in_tag = true,
+            '>' => in_tag = false,
+            ch if !in_tag => text.push(ch),
+            _ => {}
+        }
+    }
+
+    let text = decode_html_entities(&text);
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if text.is_empty() {
+        return None;
+    }
+
+    if text.chars().count() > EXCERPT_MAX_CHARS {
+        let truncated: String = text.chars().take(EXCERPT_MAX_CHARS).collect();
+        Some(format!("{}…", truncated.trim_end()))
+    } else {
+        Some(text)
+    }
+}
+
+/// Decodes the HTML entities Reddit emits in self-text markup.
+fn decode_html_entities(text: &str) -> String {
+    text.replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&#x27;", "'")
+        .replace("&nbsp;", " ")
+        .replace("&amp;", "&")
 }
 
 /// Extracts the `[link]` anchor target from an entry's content HTML,
@@ -373,26 +491,46 @@ mod tests {
   <title>Discussion thread</title>
   <updated>2026-07-10T07:00:00+00:00</updated>
   <link href="https://www.reddit.com/r/worldnews/comments/self1/discussion/" />
-  <content type="html">self post without external link</content>
+  <content type="html">&lt;!-- SC_OFF --&gt;&lt;div class="md"&gt;&lt;p&gt;What does everyone think about &amp;amp;
+  the latest &lt;em&gt;news&lt;/em&gt;?&lt;/p&gt;&lt;/div&gt;&lt;!-- SC_ON --&gt; submitted by /u/x</content>
 </entry>
 </feed>"#;
 
     #[test]
     fn parses_link_posts_with_external_url() {
-        let topic = Topic::Subreddit(String::from("worldnews"));
-        let items = parse_atom(SAMPLE, &topic).unwrap_or_default();
+        let items = parse_atom(SAMPLE, "worldnews").unwrap_or_default();
         assert_eq!(items.len(), 2);
 
         assert_eq!(items[0].id, "t3_abc123");
         assert_eq!(items[0].link, "https://www.reuters.com/article/big");
+        assert_eq!(
+            items[0].comments,
+            "https://www.reddit.com/r/worldnews/comments/abc123/something_big/"
+        );
         assert_eq!(items[0].source.as_deref(), Some("reuters.com"));
+        assert_eq!(items[0].subreddit, "worldnews");
+        assert_eq!(items[0].excerpt, None);
         assert!(items[0].published.is_some());
 
         assert_eq!(
             items[1].link,
             "https://www.reddit.com/r/worldnews/comments/self1/discussion/"
         );
+        assert_eq!(items[1].link, items[1].comments);
         assert_eq!(items[1].source, None);
+        assert_eq!(
+            items[1].excerpt.as_deref(),
+            Some("What does everyone think about & the latest news?")
+        );
+    }
+
+    #[test]
+    fn truncates_long_excerpts() {
+        let body = "word ".repeat(200);
+        let content = format!("<!-- SC_OFF --><div class=\"md\"><p>{body}</p></div><!-- SC_ON -->");
+        let excerpt = extract_excerpt(&content).unwrap_or_default();
+        assert!(excerpt.chars().count() <= EXCERPT_MAX_CHARS + 1);
+        assert!(excerpt.ends_with('…'));
     }
 
     #[test]
@@ -405,8 +543,13 @@ mod tests {
 
     #[test]
     fn rejects_non_atom() {
-        let topic = Topic::Subreddit(String::from("x"));
-        assert!(parse_atom("<html>blocked</html>", &topic).is_err());
+        assert!(parse_atom("<html>blocked</html>", "x").is_err());
+    }
+
+    #[test]
+    fn encodes_search_queries() {
+        assert_eq!(urlencode("formula 1"), "formula+1");
+        assert_eq!(urlencode("a&b"), "a%26b");
     }
 
     const SEARCH_SAMPLE: &str = r#"<?xml version="1.0" encoding="UTF-8"?>

@@ -39,3 +39,4 @@ enum-time-format-twenty-four-hour = 24 Hour
 ## Model Usage provider order
 enum-provider-order-claude-first = Claude first
 enum-provider-order-codex-first = Codex first
+enum-provider-order-kimi-first = Kimi first

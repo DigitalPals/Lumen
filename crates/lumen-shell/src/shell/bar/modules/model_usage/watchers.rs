@@ -48,11 +48,13 @@ fn spawn_config_watcher(
 ) {
     let claude_enabled = config.claude_enabled.clone();
     let codex_enabled = config.codex_enabled.clone();
+    let kimi_enabled = config.kimi_enabled.clone();
     let refresh_interval = config.refresh_interval_seconds.clone();
     let service = model_usage.clone();
     let mut last = (
         claude_enabled.get(),
         codex_enabled.get(),
+        kimi_enabled.get(),
         refresh_interval.get(),
     );
 
@@ -61,18 +63,20 @@ fn spawn_config_watcher(
         [
             claude_enabled.watch(),
             codex_enabled.watch(),
+            kimi_enabled.watch(),
             refresh_interval.watch()
         ],
         |_out| {
             let current = (
                 claude_enabled.get(),
                 codex_enabled.get(),
+                kimi_enabled.get(),
                 refresh_interval.get(),
             );
             if current == last {
                 return;
             }
-            if (current.0, current.1) != (last.0, last.1) {
+            if (current.0, current.1, current.2) != (last.0, last.1, last.2) {
                 let mut providers = Vec::new();
                 if current.0 {
                     providers.push(lumen_model_usage::ProviderKind::Claude);
@@ -80,10 +84,13 @@ fn spawn_config_watcher(
                 if current.1 {
                     providers.push(lumen_model_usage::ProviderKind::Codex);
                 }
+                if current.2 {
+                    providers.push(lumen_model_usage::ProviderKind::Kimi);
+                }
                 service.set_providers(providers);
             }
-            if current.2 != last.2 {
-                service.set_poll_interval(std::time::Duration::from_secs(u64::from(current.2)));
+            if current.3 != last.3 {
+                service.set_poll_interval(std::time::Duration::from_secs(u64::from(current.3)));
             }
             last = current;
         }

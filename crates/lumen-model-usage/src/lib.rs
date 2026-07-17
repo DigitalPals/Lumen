@@ -1,9 +1,9 @@
 //! Subscription usage monitoring for AI coding agents.
 //!
-//! Polls the usage endpoints behind Claude Code and Codex CLI subscriptions
-//! and exposes rate-limit windows (5-hour session, weekly, model-specific)
-//! as reactive properties — the same numbers the CLIs show in their own
-//! `/usage` and `/status` screens.
+//! Polls the usage endpoints behind Claude Code, Codex CLI, and Kimi Code
+//! subscriptions and exposes rate-limit windows (5-hour session, weekly,
+//! model-specific) as reactive properties — the same numbers the CLIs show
+//! in their own `/usage` and `/status` screens.
 //!
 //! # Quick Start
 //!
@@ -49,6 +49,7 @@
 //! | `providers(Vec<ProviderKind>)` | Which providers to poll |
 //! | `claude_credentials_path(path)` | Override Claude Code credential file |
 //! | `codex_auth_path(path)` | Override Codex CLI auth file |
+//! | `kimi_credentials_path(path)` | Override Kimi Code credential file |
 //!
 //! # Providers and Credentials
 //!
@@ -56,6 +57,7 @@
 //! |----------|----------------------------------|
 //! | [`Claude`](ProviderKind::Claude) | `~/.claude/.credentials.json` (or `$CLAUDE_CONFIG_DIR`) |
 //! | [`Codex`](ProviderKind::Codex) | `~/.codex/auth.json` (or `$CODEX_HOME`) |
+//! | [`Kimi`](ProviderKind::Kimi) | `~/.kimi-code/credentials/kimi-code.json` (or `$KIMI_CODE_HOME`) |
 //!
 //! Credential files are re-read on every poll, so tokens refreshed by the
 //! CLIs are picked up automatically. This service **never refreshes tokens
@@ -92,7 +94,7 @@ pub use error::{Error, Result};
 pub use model::{
     Credits, ProviderEntry, ProviderKind, ProviderUsage, UsageSnapshot, UsageWindow, WindowKind,
 };
-pub use provider::{ClaudeProvider, CodexProvider, UsageProvider};
+pub use provider::{ClaudeProvider, CodexProvider, KimiProvider, UsageProvider};
 pub use service::{ModelUsageErrorKind, ModelUsageService, ModelUsageStatus};
 
 #[doc = include_str!("../README.md")]

@@ -147,7 +147,14 @@ pub async fn init_services() -> Result<(StartupTimer, ShellServices), Box<dyn Er
             init_optional_services(&timer),
         );
 
-        (weather, model_usage, breaking_news, core?, daemons, optional)
+        (
+            weather,
+            model_usage,
+            breaking_news,
+            core?,
+            daemons,
+            optional,
+        )
     };
 
     spawn_deferred_bluetooth(bluetooth.clone());

@@ -9,8 +9,8 @@ use zbus::{proxy, zvariant::Value};
 
 use crate::types::NewsItem;
 
-const APP_NAME: &str = "Breaking News";
-const APP_ICON: &str = "ld-newspaper-symbolic";
+const APP_NAME: &str = "Reddit";
+const APP_ICON: &str = "si-reddit-symbolic";
 
 #[proxy(
     interface = "org.freedesktop.Notifications",
@@ -35,16 +35,26 @@ trait Notifications {
 pub(crate) async fn send(connection: &zbus::Connection, item: &NewsItem) -> zbus::Result<()> {
     let notifications = NotificationsProxy::new(connection).await?;
 
+    let subreddit = format!("r/{}", item.subreddit);
     let body = match &item.source {
-        Some(source) => format!("{source} · {}", item.topic.label()),
-        None => item.topic.label(),
+        Some(source) => format!("{source} · {subreddit}"),
+        None => subreddit,
     };
 
     let mut hints: HashMap<&str, Value<'_>> = HashMap::new();
     hints.insert("category", Value::from("news"));
 
     let id = notifications
-        .notify(APP_NAME, 0, APP_ICON, &item.title, &body, Vec::new(), hints, -1)
+        .notify(
+            APP_NAME,
+            0,
+            APP_ICON,
+            &item.title,
+            &body,
+            Vec::new(),
+            hints,
+            -1,
+        )
         .await?;
 
     debug!(id, title = %item.title, "breaking news notification sent");

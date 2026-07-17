@@ -1,6 +1,6 @@
 [package]
 name = "lumen-model-usage"
-description = "Subscription usage monitoring for AI coding agents (Claude Code, Codex CLI)"
+description = "Subscription usage monitoring for AI coding agents (Claude Code, Codex CLI, Kimi Code)"
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true

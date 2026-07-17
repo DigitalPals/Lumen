@@ -1,4 +1,4 @@
-use std::error::Error as StdError;
+use std::{error::Error as StdError, time::Duration};
 
 use thiserror::Error;
 
@@ -40,6 +40,8 @@ pub enum Error {
     RateLimited {
         /// Name of the rate-limited provider.
         provider: &'static str,
+        /// Server-suggested wait before retrying, when provided.
+        retry_after: Option<Duration>,
     },
 
     /// Cannot parse the feed response.
@@ -59,9 +61,19 @@ impl Error {
 
     pub(crate) fn status(provider: &'static str, status: reqwest::StatusCode) -> Self {
         if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
-            Self::RateLimited { provider }
+            Self::RateLimited {
+                provider,
+                retry_after: None,
+            }
         } else {
             Self::ProviderStatus { provider, status }
+        }
+    }
+
+    pub(crate) fn rate_limited(provider: &'static str, retry_after: Option<Duration>) -> Self {
+        Self::RateLimited {
+            provider,
+            retry_after,
         }
     }
 
@@ -72,14 +84,17 @@ impl Error {
         }
     }
 
+    /// Whether retrying within the same refresh makes sense. Rate limits
+    /// are deliberately excluded: retrying against a limited IP only
+    /// extends the block, so the polling loop handles them with a global
+    /// cooldown instead.
     pub(crate) fn is_retryable(&self) -> bool {
         match self {
             Self::Http { source, .. } => {
                 source.is_timeout() || source.is_connect() || source.is_request()
             }
             Self::ProviderStatus { status, .. } => status.is_server_error(),
-            Self::RateLimited { .. } => true,
-            Self::Parse { .. } => false,
+            Self::RateLimited { .. } | Self::Parse { .. } => false,
         }
     }
 }

@@ -214,11 +214,14 @@ impl Component for VpnDropdown {
                 self.disconnect_active(path, &sender);
             }
             VpnDropdownMsg::OpenTailscaleAdmin => {
-                let parent = root
-                    .root()
-                    .and_then(|root| root.downcast::<gtk::Window>().ok());
-                open_tailscale_admin(parent.as_ref());
-                root.popdown();
+                // Deferred so the click gesture unwinds before the popover
+                // unmaps; tearing down the grab mid-handler crashes GTK on
+                // layer-shell surfaces (Wayland protocol error).
+                let root = root.clone();
+                gtk::glib::idle_add_local_once(move || {
+                    root.popdown();
+                    open_tailscale_admin();
+                });
             }
             VpnDropdownMsg::TailscaleUp => {
                 self.tailscale_up(&sender);
@@ -251,9 +254,12 @@ impl Component for VpnDropdown {
     }
 }
 
-fn open_tailscale_admin(parent: Option<&gtk::Window>) {
+/// Opens the admin console in the default browser. Deliberately
+/// parentless: the bar is a layer-shell surface, and exporting it as a
+/// portal parent handle kills the Wayland connection.
+fn open_tailscale_admin() {
     let launcher = gtk::UriLauncher::new(TAILSCALE_ADMIN_MACHINES_URL);
-    launcher.launch(parent, None::<&gio::Cancellable>, |result| {
+    launcher.launch(None::<&gtk::Window>, None::<&gio::Cancellable>, |result| {
         if let Err(err) = result {
             tracing::warn!(error = %err, "failed to open Tailscale admin page");
         }

@@ -50,7 +50,7 @@ struct ProviderSpec {
     dot_class: &'static str,
 }
 
-const PROVIDERS: [ProviderSpec; 2] = [
+const PROVIDERS: [ProviderSpec; 3] = [
     ProviderSpec {
         kind: ProviderKind::Claude,
         name: "Claude",
@@ -64,6 +64,13 @@ const PROVIDERS: [ProviderSpec; 2] = [
         tool: "Codex CLI",
         accent_rgb: (0.310, 0.722, 0.659),
         dot_class: "codex",
+    },
+    ProviderSpec {
+        kind: ProviderKind::Kimi,
+        name: "Kimi",
+        tool: "Kimi Code",
+        accent_rgb: (0.302, 0.420, 0.996),
+        dot_class: "kimi",
     },
 ];
 
@@ -455,7 +462,7 @@ impl ModelUsageDropdown {
     }
 
     /// Provider tab order as indices into `PROVIDERS`.
-    fn order(&self) -> [usize; 2] {
+    fn order(&self) -> [usize; 3] {
         match self
             .config
             .config()
@@ -464,8 +471,9 @@ impl ModelUsageDropdown {
             .provider_order
             .get()
         {
-            ProviderOrder::ClaudeFirst => [0, 1],
-            ProviderOrder::CodexFirst => [1, 0],
+            ProviderOrder::ClaudeFirst => [0, 1, 2],
+            ProviderOrder::CodexFirst => [1, 0, 2],
+            ProviderOrder::KimiFirst => [2, 0, 1],
         }
     }
 
@@ -1040,6 +1048,7 @@ fn build_css(full_scale: f32, dropdown_scale: f32) -> String {
         }
         .model-usage-dropdown .mb-dot.claude { background-color: #d97757; }
         .model-usage-dropdown .mb-dot.codex { background-color: #4fb8a8; }
+        .model-usage-dropdown .mb-dot.kimi { background-color: #4d6bfe; }
         .model-usage-dropdown .mb-tab:not(.active) .mb-dot { opacity: 0.45; }
         .model-usage-dropdown .mb-refresh {
             background: none;
@@ -1201,27 +1210,57 @@ mod tests {
     fn selects_codex_when_only_codex_available_and_claude_is_first() {
         let snapshot = snapshot(vec![ok(ProviderKind::Codex)]);
 
-        assert_eq!(normalized_active_position(0, &[0, 1], Some(&snapshot)), 1);
+        assert_eq!(
+            normalized_active_position(0, &[0, 1, 2], Some(&snapshot)),
+            1
+        );
     }
 
     #[test]
     fn selects_codex_first_tab_when_codex_is_first() {
         let snapshot = snapshot(vec![ok(ProviderKind::Codex)]);
 
-        assert_eq!(normalized_active_position(0, &[1, 0], Some(&snapshot)), 0);
+        assert_eq!(
+            normalized_active_position(0, &[1, 0, 2], Some(&snapshot)),
+            0
+        );
+    }
+
+    #[test]
+    fn selects_kimi_first_tab_when_kimi_is_first() {
+        let snapshot = snapshot(vec![ok(ProviderKind::Kimi)]);
+
+        assert_eq!(
+            normalized_active_position(0, &[2, 0, 1], Some(&snapshot)),
+            0
+        );
     }
 
     #[test]
     fn preserves_current_active_tab_when_it_is_available() {
-        let snapshot = snapshot(vec![ok(ProviderKind::Claude), ok(ProviderKind::Codex)]);
+        let snapshot = snapshot(vec![
+            ok(ProviderKind::Claude),
+            ok(ProviderKind::Codex),
+            ok(ProviderKind::Kimi),
+        ]);
 
-        assert_eq!(normalized_active_position(1, &[0, 1], Some(&snapshot)), 1);
+        assert_eq!(
+            normalized_active_position(1, &[0, 1, 2], Some(&snapshot)),
+            1
+        );
     }
 
     #[test]
     fn falls_back_to_first_tab_when_no_provider_is_available() {
-        let snapshot = snapshot(vec![err(ProviderKind::Claude), err(ProviderKind::Codex)]);
+        let snapshot = snapshot(vec![
+            err(ProviderKind::Claude),
+            err(ProviderKind::Codex),
+            err(ProviderKind::Kimi),
+        ]);
 
-        assert_eq!(normalized_active_position(1, &[0, 1], Some(&snapshot)), 0);
+        assert_eq!(
+            normalized_active_position(1, &[0, 1, 2], Some(&snapshot)),
+            0
+        );
     }
 }

@@ -25,5 +25,8 @@ pub(crate) fn enabled_providers(modules: &ModulesConfig) -> Vec<ProviderKind> {
     if cfg.codex_enabled.get() {
         providers.push(ProviderKind::Codex);
     }
+    if cfg.kimi_enabled.get() {
+        providers.push(ProviderKind::Kimi);
+    }
     providers
 }

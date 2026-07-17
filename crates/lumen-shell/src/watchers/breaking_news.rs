@@ -6,66 +6,50 @@ use futures::StreamExt;
 use lumen_breaking_news::BreakingNewsService;
 use lumen_config::schemas::modules::BreakingNewsConfig;
 
-use crate::{bootstrap::breaking_news::topics_from_config, shell::ShellServices};
+use crate::{bootstrap::breaking_news::feeds_from_config, shell::ShellServices};
+
+/// Settle time before a feed-list change restarts polling: the settings
+/// editor commits on every keystroke in the filter entries, and each
+/// restart refetches Reddit.
+const FEEDS_DEBOUNCE: Duration = Duration::from_millis(500);
 
 pub fn spawn(services: &ShellServices) {
     let news = services.breaking_news.clone();
     let config = services.config.config().clone();
     let news_config = &config.modules.breaking_news;
 
-    spawn_topics_watcher(news_config, &news);
-    spawn_locale_watcher(news_config, &news);
+    spawn_feeds_watcher(news_config, &news);
     spawn_interval_watcher(news_config, &news);
     spawn_notify_watcher(news_config, &news);
     spawn_max_items_watcher(news_config, &news);
     spawn_max_age_watcher(news_config, &news);
 }
 
-/// Any topic toggle or the custom topic list changing rebuilds the full
-/// subscription list.
-fn spawn_topics_watcher(config: &BreakingNewsConfig, news: &Arc<BreakingNewsService>) {
+/// The feed list or the default sort changing rebuilds the full
+/// subscription list, after a short debounce.
+fn spawn_feeds_watcher(config: &BreakingNewsConfig, news: &Arc<BreakingNewsService>) {
     let config = config.clone();
     let news = news.clone();
 
     let mut merged = futures::stream::select_all(vec![
-        config.topic_world.watch().skip(1).map(|_| ()).boxed(),
-        config.topic_local.watch().skip(1).map(|_| ()).boxed(),
-        config.topic_business.watch().skip(1).map(|_| ()).boxed(),
-        config.topic_technology.watch().skip(1).map(|_| ()).boxed(),
-        config.topic_ai.watch().skip(1).map(|_| ()).boxed(),
-        config.topic_sports.watch().skip(1).map(|_| ()).boxed(),
-        config.topic_science.watch().skip(1).map(|_| ()).boxed(),
-        config.topic_health.watch().skip(1).map(|_| ()).boxed(),
-        config
-            .topic_entertainment
-            .watch()
-            .skip(1)
-            .map(|_| ())
-            .boxed(),
-        config.custom_topics.watch().skip(1).map(|_| ()).boxed(),
-        config.subreddits.watch().skip(1).map(|_| ()).boxed(),
+        config.feeds.watch().skip(1).map(|_| ()).boxed(),
+        config.default_sort.watch().skip(1).map(|_| ()).boxed(),
     ]);
 
     tokio::spawn(async move {
         while merged.next().await.is_some() {
-            news.set_topics(topics_from_config(&config));
-        }
-    });
-}
-
-fn spawn_locale_watcher(config: &BreakingNewsConfig, news: &Arc<BreakingNewsService>) {
-    let language = config.language.clone();
-    let country = config.country.clone();
-    let news = news.clone();
-
-    let mut merged = futures::stream::select_all(vec![
-        language.watch().skip(1).map(|_| ()).boxed(),
-        country.watch().skip(1).map(|_| ()).boxed(),
-    ]);
-
-    tokio::spawn(async move {
-        while merged.next().await.is_some() {
-            news.set_locale(language.get(), country.get());
+            // Absorb the burst of per-keystroke edits before restarting.
+            loop {
+                tokio::select! {
+                    () = tokio::time::sleep(FEEDS_DEBOUNCE) => break,
+                    next = merged.next() => {
+                        if next.is_none() {
+                            break;
+                        }
+                    }
+                }
+            }
+            news.set_feeds(feeds_from_config(&config));
         }
     });
 }

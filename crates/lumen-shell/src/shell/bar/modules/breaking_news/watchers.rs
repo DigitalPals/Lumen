@@ -28,26 +28,28 @@ pub(super) fn spawn_watchers(
             hide_when_cleared.watch()
         ],
         |out| {
-            let latest = items
-                .get()
+            let current = items.get();
+            let latest = current
                 .first()
                 .map(|item| item.title.clone())
                 .unwrap_or_default();
-            let label = format_label(&format.get(), unread.get(), &latest);
-            let _ = out.send(BreakingNewsCmd::UpdateLabel(label));
-            let _ = out.send(BreakingNewsCmd::UpdateIcon(icon.get()));
-            let _ = out.send(BreakingNewsCmd::UpdateVisible(super::compute_visibility(
-                !items.get().is_empty(),
+            let label = format_label(&format.get(), current.len(), unread.get(), &latest);
+            let _ = out.send(BreakingNewsCmd::Label(label));
+            let _ = out.send(BreakingNewsCmd::Icon(icon.get()));
+            let _ = out.send(BreakingNewsCmd::Visible(super::compute_visibility(
+                !current.is_empty(),
                 hide_when_cleared.get(),
             )));
         }
     );
 }
 
-fn format_label(format: &str, count: u32, latest: &str) -> String {
+fn format_label(format: &str, total: usize, unread: u32, latest: &str) -> String {
     format
-        .replace("{{ count }}", &count.to_string())
-        .replace("{{count}}", &count.to_string())
+        .replace("{{ count }}", &total.to_string())
+        .replace("{{count}}", &total.to_string())
+        .replace("{{ unread }}", &unread.to_string())
+        .replace("{{unread}}", &unread.to_string())
         .replace("{{ latest }}", latest)
         .replace("{{latest}}", latest)
 }

@@ -2,12 +2,14 @@
 
 mod claude;
 mod codex;
+mod kimi;
 
 use std::path::PathBuf;
 
 use async_trait::async_trait;
 pub use claude::ClaudeProvider;
 pub use codex::CodexProvider;
+pub use kimi::KimiProvider;
 
 use crate::{
     error::Result,
@@ -38,6 +40,7 @@ pub trait UsageProvider: Send + Sync {
 pub(crate) struct CredentialPaths {
     pub claude: Option<PathBuf>,
     pub codex: Option<PathBuf>,
+    pub kimi: Option<PathBuf>,
 }
 
 /// Creates the provider implementation for the given kind.
@@ -48,5 +51,6 @@ pub(crate) fn create_provider(
     match kind {
         ProviderKind::Claude => Box::new(ClaudeProvider::new(paths.claude.clone())),
         ProviderKind::Codex => Box::new(CodexProvider::new(paths.codex.clone())),
+        ProviderKind::Kimi => Box::new(KimiProvider::new(paths.kimi.clone())),
     }
 }

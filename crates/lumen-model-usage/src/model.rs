@@ -11,6 +11,8 @@ pub enum ProviderKind {
     Claude,
     /// Codex CLI (ChatGPT Plus/Pro/Team subscriptions).
     Codex,
+    /// Kimi Code (Kimi membership subscriptions).
+    Kimi,
 }
 
 impl ProviderKind {
@@ -19,6 +21,7 @@ impl ProviderKind {
         match self {
             Self::Claude => "claude",
             Self::Codex => "codex",
+            Self::Kimi => "kimi",
         }
     }
 
@@ -27,12 +30,13 @@ impl ProviderKind {
         match self {
             Self::Claude => "Claude",
             Self::Codex => "Codex",
+            Self::Kimi => "Kimi",
         }
     }
 
     /// All supported providers, in default display order.
-    pub fn all() -> [Self; 2] {
-        [Self::Claude, Self::Codex]
+    pub fn all() -> [Self; 3] {
+        [Self::Claude, Self::Codex, Self::Kimi]
     }
 }
 

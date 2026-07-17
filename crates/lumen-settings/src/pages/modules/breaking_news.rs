@@ -4,7 +4,8 @@ use lumen_config::Config;
 
 use crate::{
     editors::{
-        number::number_u32, subreddit_search::subreddit_search, text::text, toggle::toggle,
+        enum_select::enum_select, news_feeds::news_feeds, number::number_u32, text::text,
+        toggle::toggle,
     },
     pages::{
         nav::LeafEntry,
@@ -38,36 +39,23 @@ pub(crate) fn entry(config: &Config) -> LeafEntry {
     LeafEntry {
         id: "breaking-news",
         i18n_key: "settings-nav-breaking-news",
-        icon: "ld-newspaper-symbolic",
+        icon: "si-reddit-symbolic",
         spec: page_spec(
             "settings-page-breaking-news",
             vec![
                 SectionSpec {
-                    title_key: "settings-section-topics",
-                    items: vec![
-                        toggle(&module.topic_world),
-                        toggle(&module.topic_local),
-                        toggle(&module.topic_business),
-                        toggle(&module.topic_technology),
-                        toggle(&module.topic_ai),
-                        toggle(&module.topic_sports),
-                        toggle(&module.topic_science),
-                        toggle(&module.topic_health),
-                        toggle(&module.topic_entertainment),
-                        text(&module.custom_topics),
-                        subreddit_search(&module.subreddits),
-                    ],
+                    title_key: "settings-section-feeds",
+                    items: vec![news_feeds(&module.feeds)],
                 },
                 SectionSpec {
                     title_key: "settings-section-general",
                     items: vec![
                         toggle(&module.notify),
                         toggle(&module.hide_when_cleared),
+                        enum_select(&module.default_sort),
                         number_u32(&module.refresh_interval_seconds),
                         number_u32(&module.max_items),
                         number_u32(&module.max_age_hours),
-                        text(&module.language),
-                        text(&module.country),
                         text(&module.format),
                         text(&module.icon_name),
                     ],

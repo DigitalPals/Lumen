@@ -1,5 +1,6 @@
-use lumen_derive::lumen_config;
-use schemars::schema_for;
+use lumen_derive::{lumen_config, lumen_enum};
+use schemars::{JsonSchema, schema_for};
+use serde::{Deserialize, Serialize};
 
 use crate::{
     ClickAction, ConfigProperty,
@@ -7,73 +8,32 @@ use crate::{
     schemas::styling::{ColorValue, CssToken},
 };
 
-/// Trending headlines for subscribed topics with notifications and a dropdown.
+/// Reddit headlines from followed subreddits with notifications and a
+/// dropdown.
 #[lumen_config(bar_button, i18n_prefix = "settings-modules-breaking-news")]
 pub struct BreakingNewsConfig {
-    /// Subscribe to world news.
-    #[serde(rename = "topic-world")]
-    #[default(true)]
-    pub topic_world: ConfigProperty<bool>,
+    /// Subreddit feeds to follow.
+    ///
+    /// Each feed polls one ranked listing of a subreddit. Omit `sort` to
+    /// use the module's default listing. `filter` keeps only headlines
+    /// containing at least one of its comma-separated terms; `mute`
+    /// hides headlines containing any of its terms.
+    ///
+    /// ```toml
+    /// [[modules.breaking-news.feeds]]
+    /// subreddit = "worldnews"
+    /// sort = "rising"
+    /// mute = "opinion, rumor"
+    /// ```
+    #[default(vec![NewsFeed { subreddit: String::from("worldnews"), sort: Some(FeedSort::Rising), filter: String::new(), mute: String::new() }])]
+    pub feeds: ConfigProperty<Vec<NewsFeed>>,
 
-    /// Subscribe to national/local news for the configured country.
-    #[serde(rename = "topic-local")]
-    #[default(false)]
-    pub topic_local: ConfigProperty<bool>,
-
-    /// Subscribe to business news.
-    #[serde(rename = "topic-business")]
-    #[default(false)]
-    pub topic_business: ConfigProperty<bool>,
-
-    /// Subscribe to technology news.
-    #[serde(rename = "topic-technology")]
-    #[default(false)]
-    pub topic_technology: ConfigProperty<bool>,
-
-    /// Subscribe to artificial intelligence news.
-    #[serde(rename = "topic-ai")]
-    #[default(false)]
-    pub topic_ai: ConfigProperty<bool>,
-
-    /// Subscribe to sports news.
-    #[serde(rename = "topic-sports")]
-    #[default(false)]
-    pub topic_sports: ConfigProperty<bool>,
-
-    /// Subscribe to science news.
-    #[serde(rename = "topic-science")]
-    #[default(false)]
-    pub topic_science: ConfigProperty<bool>,
-
-    /// Subscribe to health news.
-    #[serde(rename = "topic-health")]
-    #[default(false)]
-    pub topic_health: ConfigProperty<bool>,
-
-    /// Subscribe to entertainment news.
-    #[serde(rename = "topic-entertainment")]
-    #[default(false)]
-    pub topic_entertainment: ConfigProperty<bool>,
-
-    /// Extra topics as comma-separated search queries (e.g. "formula 1, rust lang").
-    #[serde(rename = "custom-topics")]
-    #[default(String::new())]
-    pub custom_topics: ConfigProperty<String>,
-
-    /// Subreddits to follow as comma-separated names (e.g. "worldnews, nba").
-    #[default(String::new())]
-    pub subreddits: ConfigProperty<String>,
-
-    /// Feed language as a BCP 47 tag (e.g. "en-US" or "nl"), or "auto" to
-    /// detect from the system locale.
-    #[default(String::from("auto"))]
-    pub language: ConfigProperty<String>,
-
-    /// Feed country as an ISO 3166-1 alpha-2 code (e.g. "US" or "NL"), or
-    /// "auto" to detect from the system locale. The Local topic uses this
-    /// country's own news edition.
-    #[default(String::from("auto"))]
-    pub country: ConfigProperty<String>,
+    /// Listing polled for feeds without an explicit sort. Rising surfaces
+    /// stories gaining traction right now (closest to breaking); Hot
+    /// favors sustained popularity.
+    #[serde(rename = "default-sort")]
+    #[default(FeedSort::Hot)]
+    pub default_sort: ConfigProperty<FeedSort>,
 
     /// Polling interval in seconds.
     #[serde(rename = "refresh-interval-seconds")]
@@ -91,7 +51,7 @@ pub struct BreakingNewsConfig {
 
     /// Hide stories older than this many hours. Set to 0 to show all.
     #[serde(rename = "max-age-hours")]
-    #[default(12)]
+    #[default(6)]
     pub max_age_hours: ConfigProperty<u32>,
 
     /// Hide the module while there are no headlines (after clearing, until
@@ -104,19 +64,20 @@ pub struct BreakingNewsConfig {
     ///
     /// ## Placeholders
     ///
-    /// - `{{ count }}` - Unread headline count (e.g., "3")
+    /// - `{{ count }}` - Number of headlines currently held (e.g., "12")
+    /// - `{{ unread }}` - Headlines since the dropdown was last opened
     /// - `{{ latest }}` - Most recent headline text
     ///
     /// ## Examples
     ///
-    /// - `"{{ count }}"` - "3"
+    /// - `"{{ count }}"` - "12"
     /// - `"{{ latest }}"` - "Big thing happened"
     #[default(String::from("{{ count }}"))]
     pub format: ConfigProperty<String>,
 
     /// Module icon.
     #[serde(rename = "icon-name")]
-    #[default(String::from("ld-newspaper-symbolic"))]
+    #[default(String::from("si-reddit-symbolic"))]
     pub icon_name: ConfigProperty<String>,
 
     /// Display border around button.
@@ -188,6 +149,41 @@ pub struct BreakingNewsConfig {
     #[serde(rename = "scroll-down")]
     #[default(ClickAction::None)]
     pub scroll_down: ConfigProperty<ClickAction>,
+}
+
+/// One followed subreddit feed.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub struct NewsFeed {
+    /// Subreddit name without the "r/" prefix (e.g. "worldnews").
+    pub subreddit: String,
+    /// Ranked listing to poll; omitted feeds use the module's
+    /// `default-sort`.
+    #[serde(default)]
+    pub sort: Option<FeedSort>,
+    /// Comma-separated terms a headline must contain (case-insensitive);
+    /// empty keeps everything.
+    #[serde(default)]
+    pub filter: String,
+    /// Comma-separated terms that hide a headline (case-insensitive).
+    #[serde(default)]
+    pub mute: String,
+}
+
+/// Ranked Reddit listing polled for a feed.
+#[lumen_enum(default)]
+pub enum FeedSort {
+    /// Sustained popularity (Reddit's default listing).
+    #[default]
+    Hot,
+    /// Posts gaining velocity right now; the closest to breaking.
+    Rising,
+    /// Highest scored posts of the last hour.
+    TopHour,
+    /// Highest scored posts of the last day.
+    TopDay,
+    /// Newest submissions, unranked.
+    New,
 }
 
 impl ModuleInfoProvider for BreakingNewsConfig {

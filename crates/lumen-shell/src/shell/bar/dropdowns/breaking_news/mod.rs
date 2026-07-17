@@ -6,7 +6,7 @@ mod watchers;
 use std::sync::Arc;
 
 use gtk::prelude::*;
-use lumen_breaking_news::{BreakingNewsService, BreakingNewsStatus};
+use lumen_breaking_news::{BreakingNewsErrorKind, BreakingNewsService, BreakingNewsStatus};
 use lumen_widgets::prelude::*;
 use relm4::{
     factory::FactoryVecDeque,
@@ -30,7 +30,7 @@ pub(crate) struct BreakingNewsDropdown {
     scaled_height: i32,
     news_list: FactoryVecDeque<NewsRow>,
     has_items: bool,
-    fetch_error: bool,
+    fetch_error: Option<BreakingNewsErrorKind>,
 }
 
 #[relm4::component(pub(crate))]
@@ -59,7 +59,7 @@ impl Component for BreakingNewsDropdown {
                     #[template_child]
                     icon {
                         set_visible: true,
-                        set_icon_name: Some("ld-newspaper-symbolic"),
+                        set_icon_name: Some("si-reddit-symbolic"),
                     },
                     #[template_child]
                     label {
@@ -95,9 +95,10 @@ impl Component for BreakingNewsDropdown {
                         set_xalign: 0.0,
                         set_wrap: true,
                         set_wrap_mode: gtk::pango::WrapMode::WordChar,
-                        set_label: &t!("dropdown-breaking-news-error"),
                         #[watch]
-                        set_visible: model.fetch_error,
+                        set_label: &error_message(model.fetch_error.as_ref()),
+                        #[watch]
+                        set_visible: model.fetch_error.is_some(),
                     },
 
                     #[template]
@@ -129,7 +130,7 @@ impl Component for BreakingNewsDropdown {
                             #[template_child]
                             icon {
                                 add_css_class: "sm",
-                                set_icon_name: Some("ld-newspaper-symbolic"),
+                                set_icon_name: Some("si-reddit-symbolic"),
                             },
                             #[template_child]
                             title {
@@ -170,7 +171,7 @@ impl Component for BreakingNewsDropdown {
             scaled_height: scaled_dimension(BASE_HEIGHT, scale),
             news_list,
             has_items: false,
-            fetch_error: false,
+            fetch_error: None,
         };
 
         model.rebuild_rows();
@@ -184,11 +185,14 @@ impl Component for BreakingNewsDropdown {
     fn update(&mut self, msg: Self::Input, _sender: ComponentSender<Self>, root: &Self::Root) {
         match msg {
             BreakingNewsDropdownMsg::OpenLink(link) => {
-                let parent = root
-                    .root()
-                    .and_then(|widget| widget.downcast::<gtk::Window>().ok());
-                open_link(&link, parent.as_ref());
-                root.popdown();
+                // Deferred so the click gesture unwinds before the popover
+                // unmaps; tearing down the grab mid-handler crashes GTK on
+                // layer-shell surfaces (Wayland protocol error).
+                let root = root.clone();
+                gtk::glib::idle_add_local_once(move || {
+                    root.popdown();
+                    open_link(&link);
+                });
             }
             BreakingNewsDropdownMsg::Clear => {
                 // Row rebuild arrives through the items watcher.
@@ -219,7 +223,10 @@ impl BreakingNewsDropdown {
     fn rebuild_rows(&mut self) {
         let items = self.news.items.get();
         self.has_items = !items.is_empty();
-        self.fetch_error = matches!(self.news.status.get(), BreakingNewsStatus::Error(_));
+        self.fetch_error = match self.news.status.get() {
+            BreakingNewsStatus::Error(kind) => Some(kind),
+            _ => None,
+        };
 
         let mut rows = self.news_list.guard();
         rows.clear();
@@ -229,9 +236,21 @@ impl BreakingNewsDropdown {
     }
 }
 
-fn open_link(link: &str, parent: Option<&gtk::Window>) {
+fn error_message(kind: Option<&BreakingNewsErrorKind>) -> String {
+    match kind {
+        Some(BreakingNewsErrorKind::RateLimited) => {
+            t!("dropdown-breaking-news-rate-limited")
+        }
+        _ => t!("dropdown-breaking-news-error"),
+    }
+}
+
+/// Opens a link in the default browser. Deliberately parentless: the bar
+/// is a layer-shell surface, and exporting it as a portal parent handle
+/// kills the Wayland connection.
+fn open_link(link: &str) {
     let launcher = gtk::UriLauncher::new(link);
-    launcher.launch(parent, None::<&gio::Cancellable>, |result| {
+    launcher.launch(None::<&gtk::Window>, None::<&gio::Cancellable>, |result| {
         if let Err(err) = result {
             tracing::warn!(error = %err, "failed to open news link");
         }

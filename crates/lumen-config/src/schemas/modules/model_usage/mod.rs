@@ -8,7 +8,7 @@ use crate::{
     schemas::styling::{ColorValue, CssToken, ScaleFactor},
 };
 
-/// Claude Code and Codex usage limits with a detailed dropdown.
+/// Claude Code, Codex CLI, and Kimi Code usage limits with a detailed dropdown.
 #[lumen_config(bar_button, i18n_prefix = "settings-modules-model-usage")]
 pub struct ModelUsageConfig {
     /// Show Claude Code usage.
@@ -20,6 +20,11 @@ pub struct ModelUsageConfig {
     #[serde(rename = "codex-enabled")]
     #[default(true)]
     pub codex_enabled: ConfigProperty<bool>,
+
+    /// Show Kimi Code usage.
+    #[serde(rename = "kimi-enabled")]
+    #[default(true)]
+    pub kimi_enabled: ConfigProperty<bool>,
 
     /// Provider tab order in the dropdown.
     #[serde(rename = "provider-order")]
@@ -133,6 +138,8 @@ pub enum ProviderOrder {
     ClaudeFirst,
     /// Codex tab first.
     CodexFirst,
+    /// Kimi tab first.
+    KimiFirst,
 }
 
 impl ModuleInfoProvider for ModelUsageConfig {

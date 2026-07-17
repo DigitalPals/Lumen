@@ -50,6 +50,7 @@ pub(crate) fn entry(config: &Config) -> LeafEntry {
                     items: vec![
                         toggle(&module.claude_enabled),
                         toggle(&module.codex_enabled),
+                        toggle(&module.kimi_enabled),
                         enum_select(&module.provider_order),
                         number_u32(&module.refresh_interval_seconds),
                         scale(&module.dropdown_scale),

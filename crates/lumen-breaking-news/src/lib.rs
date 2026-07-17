@@ -1,18 +1,22 @@
-//! Breaking news service polling trending headlines per topic.
+//! Breaking news service polling followed subreddit feeds.
 //!
-//! Fetches trend-ranked headlines from Google News RSS topic feeds for a
-//! configurable set of topic subscriptions, exposes them as a reactive
+//! Fetches ranked listings (hot, rising, top, new) from Reddit's open
+//! Atom feeds for a configurable set of subreddit subscriptions, exposes
+//! the breaking head of each listing as a reactive
 //! [`Property`](lumen_core::Property), and raises a desktop notification
-//! (via `org.freedesktop.Notifications`) when a fresh story enters the top
-//! of a subscribed feed.
+//! (via `org.freedesktop.Notifications`) when a fresh story enters a
+//! followed feed.
 //!
 //! # Quick Start
 //!
 //! ```rust,no_run
-//! use lumen_breaking_news::{BreakingNewsService, Topic};
+//! use lumen_breaking_news::{BreakingNewsService, Feed, SortMode};
 //!
 //! let news = BreakingNewsService::builder()
-//!     .topics(vec![Topic::World, Topic::Technology])
+//!     .feeds(vec![
+//!         Feed::new("worldnews", SortMode::Rising),
+//!         Feed::new("technology", SortMode::Hot),
+//!     ])
 //!     .build();
 //!
 //! for item in news.items.get() {
@@ -39,7 +43,6 @@ mod builder;
 /// Breaking news error types and result aliases.
 pub mod error;
 
-mod locale;
 mod notify;
 pub(crate) mod polling;
 
@@ -48,11 +51,11 @@ pub mod provider;
 
 mod service;
 
-/// News item and topic types.
+/// News item and feed types.
 pub mod types;
 
 pub use builder::BreakingNewsServiceBuilder;
 pub use error::{Error, Result};
 pub use provider::{Subreddit, search_subreddits};
 pub use service::{BreakingNewsErrorKind, BreakingNewsService, BreakingNewsStatus};
-pub use types::{NewsItem, Topic};
+pub use types::{Feed, NewsItem, SortMode};

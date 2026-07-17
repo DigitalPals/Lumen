@@ -30,6 +30,7 @@ pub struct ModelUsageServiceBuilder {
     providers: Vec<ProviderKind>,
     claude_credentials_path: Option<PathBuf>,
     codex_auth_path: Option<PathBuf>,
+    kimi_credentials_path: Option<PathBuf>,
 }
 
 impl ModelUsageServiceBuilder {
@@ -42,6 +43,7 @@ impl ModelUsageServiceBuilder {
             providers: ProviderKind::all().to_vec(),
             claude_credentials_path: None,
             codex_auth_path: None,
+            kimi_credentials_path: None,
         }
     }
 
@@ -79,6 +81,15 @@ impl ModelUsageServiceBuilder {
         self
     }
 
+    /// Overrides the Kimi Code credential file path.
+    ///
+    /// Defaults to `$KIMI_CODE_HOME/credentials/kimi-code.json`, falling
+    /// back to `~/.kimi-code/credentials/kimi-code.json`.
+    pub fn kimi_credentials_path(mut self, path: impl Into<PathBuf>) -> Self {
+        self.kimi_credentials_path = Some(path.into());
+        self
+    }
+
     /// Builds the service and starts the background polling task.
     ///
     /// Missing or expired credentials are not an error here: the poll loop
@@ -94,6 +105,7 @@ impl ModelUsageServiceBuilder {
         let credential_paths = CredentialPaths {
             claude: self.claude_credentials_path,
             codex: self.codex_auth_path,
+            kimi: self.kimi_credentials_path,
         };
 
         let config = PollingConfig {

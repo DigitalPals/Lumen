@@ -97,6 +97,7 @@ pub(super) fn unavailable_notice(
     let sign_in = match kind {
         ProviderKind::Claude => "claude",
         ProviderKind::Codex => "codex login",
+        ProviderKind::Kimi => "kimi login",
     };
     match error {
         ModelUsageErrorKind::CredentialsNotFound => (

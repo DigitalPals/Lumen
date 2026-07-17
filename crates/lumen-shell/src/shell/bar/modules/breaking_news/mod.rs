@@ -130,14 +130,14 @@ impl Component for BreakingNewsModule {
         root: &Self::Root,
     ) {
         match msg {
-            BreakingNewsCmd::UpdateLabel(label) => {
+            BreakingNewsCmd::Label(label) => {
                 self.bar_button.emit(BarButtonInput::SetLabel(label));
                 force_window_resize(root);
             }
-            BreakingNewsCmd::UpdateIcon(icon) => {
+            BreakingNewsCmd::Icon(icon) => {
                 self.bar_button.emit(BarButtonInput::SetIcon(icon));
             }
-            BreakingNewsCmd::UpdateVisible(visible) => {
+            BreakingNewsCmd::Visible(visible) => {
                 self.visible.set(visible);
                 root.set_visible(visible);
                 force_window_resize(root);

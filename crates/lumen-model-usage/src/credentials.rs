@@ -16,6 +16,7 @@ use crate::error::{Error, Result};
 
 const CLAUDE: &str = "Claude";
 const CODEX: &str = "Codex";
+const KIMI: &str = "Kimi";
 
 /// Credentials extracted from Claude Code's local OAuth store.
 #[derive(Debug, Clone)]
@@ -31,6 +32,12 @@ pub(crate) struct CodexCredentials {
     pub account_id: Option<String>,
     pub plan: Option<String>,
     pub email: Option<String>,
+}
+
+/// Credentials extracted from Kimi Code's local OAuth store.
+#[derive(Debug, Clone)]
+pub(crate) struct KimiCredentials {
+    pub access_token: String,
 }
 
 #[derive(Deserialize)]
@@ -62,6 +69,14 @@ struct CodexTokens {
     id_token: Option<String>,
 }
 
+/// Kimi Code's OAuth token store (`credentials/kimi-code.json`).
+#[derive(Deserialize)]
+struct KimiCredentialFile {
+    access_token: String,
+    /// Expiry as epoch seconds.
+    expires_at: Option<i64>,
+}
+
 /// Resolves the Claude Code credential file path.
 ///
 /// Order: explicit override, `$CLAUDE_CONFIG_DIR/.credentials.json`,
@@ -87,6 +102,28 @@ pub(crate) fn codex_auth_path(path_override: Option<&Path>) -> Option<PathBuf> {
         return Some(PathBuf::from(dir).join("auth.json"));
     }
     std::env::home_dir().map(|home| home.join(".codex").join("auth.json"))
+}
+
+/// Resolves the Kimi Code credential file path.
+///
+/// Order: explicit override, `$KIMI_CODE_HOME/credentials/kimi-code.json`,
+/// `~/.kimi-code/credentials/kimi-code.json`.
+pub(crate) fn kimi_credentials_path(path_override: Option<&Path>) -> Option<PathBuf> {
+    if let Some(path) = path_override {
+        return Some(path.to_path_buf());
+    }
+    if let Ok(dir) = std::env::var("KIMI_CODE_HOME") {
+        return Some(
+            PathBuf::from(dir)
+                .join("credentials")
+                .join("kimi-code.json"),
+        );
+    }
+    std::env::home_dir().map(|home| {
+        home.join(".kimi-code")
+            .join("credentials")
+            .join("kimi-code.json")
+    })
 }
 
 /// Loads and validates Claude Code credentials.
@@ -152,6 +189,32 @@ pub(crate) fn parse_codex(contents: &str) -> Result<CodexCredentials> {
         account_id: tokens.account_id,
         plan,
         email,
+    })
+}
+
+/// Loads and validates Kimi Code credentials.
+pub(crate) async fn load_kimi(path_override: Option<&Path>) -> Result<KimiCredentials> {
+    let path = kimi_credentials_path(path_override).ok_or(Error::CredentialsNotFound {
+        provider: KIMI,
+        path: "~/.kimi-code/credentials/kimi-code.json".to_owned(),
+    })?;
+    let contents = read_credential_file(KIMI, &path).await?;
+    parse_kimi(&contents, Utc::now().timestamp())
+}
+
+pub(crate) fn parse_kimi(contents: &str, now_secs: i64) -> Result<KimiCredentials> {
+    let file: KimiCredentialFile = serde_json::from_str(contents)
+        .map_err(|err| Error::credentials_invalid(KIMI, err.to_string()))?;
+
+    // Kimi Code reports expiry in epoch seconds (Claude uses milliseconds).
+    if let Some(expires_at) = file.expires_at
+        && expires_at <= now_secs
+    {
+        return Err(Error::TokenExpired { provider: KIMI });
+    }
+
+    Ok(KimiCredentials {
+        access_token: file.access_token,
     })
 }
 
@@ -291,5 +354,39 @@ mod tests {
         let creds = parse_codex(&contents).unwrap();
         assert_eq!(creds.plan, None);
         assert_eq!(creds.email, None);
+    }
+
+    #[test]
+    fn parse_kimi_valid_token() {
+        let contents = r#"{
+            "access_token": "tok-123",
+            "refresh_token": "ref-456",
+            "expires_at": 2000,
+            "scope": "kimi-code",
+            "token_type": "Bearer",
+            "expires_in": 900
+        }"#;
+        let creds = parse_kimi(contents, 1000).unwrap();
+        assert_eq!(creds.access_token, "tok-123");
+    }
+
+    #[test]
+    fn parse_kimi_expired_token() {
+        let contents = r#"{"access_token": "tok", "expires_at": 500}"#;
+        let err = parse_kimi(contents, 1000).unwrap_err();
+        assert!(matches!(err, Error::TokenExpired { .. }));
+    }
+
+    #[test]
+    fn parse_kimi_no_expiry_is_valid() {
+        let contents = r#"{"access_token": "tok"}"#;
+        let creds = parse_kimi(contents, 1000).unwrap();
+        assert_eq!(creds.access_token, "tok");
+    }
+
+    #[test]
+    fn parse_kimi_malformed_json() {
+        let err = parse_kimi("not json", 0).unwrap_err();
+        assert!(matches!(err, Error::CredentialsInvalid { .. }));
     }
 }

@@ -2,44 +2,17 @@
 
 ## Breaking News Module Configuration
 
-settings-modules-breaking-news-topic-world = World News
-    .description = Subscribe to world news headlines
+settings-modules-breaking-news-feeds = Followed Subreddits
+    .description = Subreddit feeds to follow, each with its own listing and keyword filters
 
-settings-modules-breaking-news-topic-local = Local News
-    .description = Subscribe to national news for the configured country
+settings-modules-breaking-news-default-sort = Default Listing
+    .description = Listing polled for feeds without an explicit sort. Rising surfaces stories gaining traction right now; Hot favors sustained popularity
 
-settings-modules-breaking-news-topic-business = Business News
-    .description = Subscribe to business and finance headlines
-
-settings-modules-breaking-news-topic-technology = Technology News
-    .description = Subscribe to technology headlines
-
-settings-modules-breaking-news-topic-ai = AI News
-    .description = Subscribe to artificial intelligence headlines
-
-settings-modules-breaking-news-topic-sports = Sports News
-    .description = Subscribe to sports headlines
-
-settings-modules-breaking-news-topic-science = Science News
-    .description = Subscribe to science headlines
-
-settings-modules-breaking-news-topic-health = Health News
-    .description = Subscribe to health headlines
-
-settings-modules-breaking-news-topic-entertainment = Entertainment News
-    .description = Subscribe to entertainment headlines
-
-settings-modules-breaking-news-custom-topics = Custom Topics
-    .description = Comma-separated search queries for extra topics (e.g. "formula 1, rust lang")
-
-settings-modules-breaking-news-subreddits = Subreddits
-    .description = Comma-separated subreddit names followed via Reddit (e.g. "worldnews, nba")
-
-settings-modules-breaking-news-language = Language
-    .description = Feed language as a BCP 47 tag (e.g. "en-US" or "nl"), or "auto" to detect from the system locale
-
-settings-modules-breaking-news-country = Country
-    .description = Feed country as an ISO 3166-1 alpha-2 code (e.g. "US" or "NL"), or "auto" to detect from the system locale. Local news uses this country's edition
+enum-feed-sort-hot = Hot
+enum-feed-sort-rising = Rising
+enum-feed-sort-top-hour = Top (hour)
+enum-feed-sort-top-day = Top (day)
+enum-feed-sort-new = New
 
 settings-modules-breaking-news-max-age-hours = Max Story Age
     .description = Hide stories older than this many hours (0 shows all)
@@ -57,7 +30,7 @@ settings-modules-breaking-news-max-items = Max Headlines
     .description = Maximum number of headlines kept for the dropdown
 
 settings-modules-breaking-news-format = Label Format
-    .description = Format string with placeholders: {"{{ count }}"}, {"{{ latest }}"}
+    .description = Format string with placeholders: {"{{ count }}"} (headlines held), {"{{ unread }}"} (new since last opened), {"{{ latest }}"} (latest title)
 
 settings-modules-breaking-news-icon-name = Icon
     .description = Module icon name

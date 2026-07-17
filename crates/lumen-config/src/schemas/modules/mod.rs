@@ -36,7 +36,7 @@ mod world_clock;
 
 pub use battery::BatteryConfig;
 pub use bluetooth::BluetoothConfig;
-pub use breaking_news::BreakingNewsConfig;
+pub use breaking_news::{BreakingNewsConfig, FeedSort, NewsFeed};
 pub use brightness::BrightnessConfig;
 pub use cava::{
     BarCount as CavaBarCount, CavaConfig, CavaDirection, CavaInput, CavaStyle,

@@ -1,16 +1,14 @@
 use std::{sync::Arc, time::Duration};
 
-use lumen_breaking_news::{BreakingNewsService, Topic};
-use lumen_config::schemas::modules::{BreakingNewsConfig, ModulesConfig};
+use lumen_breaking_news::{BreakingNewsService, Feed, SortMode};
+use lumen_config::schemas::modules::{BreakingNewsConfig, FeedSort, ModulesConfig};
 
 pub(super) fn build_breaking_news_service(modules: &ModulesConfig) -> Arc<BreakingNewsService> {
     let cfg = &modules.breaking_news;
 
     Arc::new(
         BreakingNewsService::builder()
-            .topics(topics_from_config(cfg))
-            .language(cfg.language.get())
-            .country(cfg.country.get())
+            .feeds(feeds_from_config(cfg))
             .poll_interval(Duration::from_secs(u64::from(
                 cfg.refresh_interval_seconds.get(),
             )))
@@ -21,39 +19,39 @@ pub(super) fn build_breaking_news_service(modules: &ModulesConfig) -> Arc<Breaki
     )
 }
 
-/// Builds the topic subscription list from the config toggles plus the
-/// comma-separated custom search queries.
-pub(crate) fn topics_from_config(cfg: &BreakingNewsConfig) -> Vec<Topic> {
-    let toggles = [
-        (cfg.topic_world.get(), Topic::World),
-        (cfg.topic_local.get(), Topic::Local),
-        (cfg.topic_business.get(), Topic::Business),
-        (cfg.topic_technology.get(), Topic::Technology),
-        (cfg.topic_ai.get(), Topic::Ai),
-        (cfg.topic_sports.get(), Topic::Sports),
-        (cfg.topic_science.get(), Topic::Science),
-        (cfg.topic_health.get(), Topic::Health),
-        (cfg.topic_entertainment.get(), Topic::Entertainment),
-    ];
+/// Builds the feed subscription list from the config, resolving feeds
+/// without an explicit sort against the module's default sort.
+pub(crate) fn feeds_from_config(cfg: &BreakingNewsConfig) -> Vec<Feed> {
+    let default_sort = cfg.default_sort.get();
 
-    let mut topics: Vec<Topic> = toggles
-        .into_iter()
-        .filter_map(|(enabled, topic)| enabled.then_some(topic))
-        .collect();
+    cfg.feeds
+        .get()
+        .iter()
+        .filter(|feed| !feed.subreddit.trim().is_empty())
+        .map(|feed| Feed {
+            subreddit: feed.subreddit.trim().to_owned(),
+            sort: sort_mode(feed.sort.unwrap_or(default_sort)),
+            include: split_terms(&feed.filter),
+            exclude: split_terms(&feed.mute),
+        })
+        .collect()
+}
 
-    for query in cfg.custom_topics.get().split(',') {
-        let query = query.trim();
-        if !query.is_empty() {
-            topics.push(Topic::Custom(query.to_owned()));
-        }
+fn sort_mode(sort: FeedSort) -> SortMode {
+    match sort {
+        FeedSort::Hot => SortMode::Hot,
+        FeedSort::Rising => SortMode::Rising,
+        FeedSort::TopHour => SortMode::TopHour,
+        FeedSort::TopDay => SortMode::TopDay,
+        FeedSort::New => SortMode::New,
     }
+}
 
-    for subreddit in cfg.subreddits.get().split(',') {
-        let subreddit = subreddit.trim();
-        if !subreddit.is_empty() {
-            topics.push(Topic::Subreddit(subreddit.to_owned()));
-        }
-    }
-
-    topics
+fn split_terms(terms: &str) -> Vec<String> {
+    terms
+        .split(',')
+        .map(str::trim)
+        .filter(|term| !term.is_empty())
+        .map(str::to_owned)
+        .collect()
 }

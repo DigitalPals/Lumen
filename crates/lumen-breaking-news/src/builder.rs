@@ -8,22 +8,19 @@ use tokio_util::sync::CancellationToken;
 use tracing::instrument;
 
 use crate::{
-    locale,
     polling::{self, PollingConfig, PollingState},
     service::{BreakingNewsService, BreakingNewsStatus},
-    types::Topic,
+    types::{Feed, SortMode},
 };
 
 const DEFAULT_POLL_INTERVAL: Duration = Duration::from_secs(5 * 60);
 const DEFAULT_MAX_ITEMS: usize = 40;
-const DEFAULT_MAX_AGE_HOURS: u32 = 12;
+const DEFAULT_MAX_AGE_HOURS: u32 = 6;
 
 /// Builder for configuring a [`BreakingNewsService`].
 pub struct BreakingNewsServiceBuilder {
     poll_interval: Duration,
-    topics: Vec<Topic>,
-    language: String,
-    country: String,
+    feeds: Vec<Feed>,
     notify: bool,
     max_items: usize,
     max_age_hours: u32,
@@ -32,43 +29,27 @@ pub struct BreakingNewsServiceBuilder {
 impl BreakingNewsServiceBuilder {
     /// Creates a new builder with default configuration.
     ///
-    /// Defaults to the World topic with a 5-minute polling interval,
-    /// notifications enabled, and locale auto-detection.
+    /// Defaults to r/worldnews on the Rising listing with a 5-minute
+    /// polling interval and notifications enabled.
     pub fn new() -> Self {
         Self {
             poll_interval: DEFAULT_POLL_INTERVAL,
-            topics: vec![Topic::World],
-            language: String::from(locale::AUTO),
-            country: String::from(locale::AUTO),
+            feeds: vec![Feed::new("worldnews", SortMode::Rising)],
             notify: true,
             max_items: DEFAULT_MAX_ITEMS,
             max_age_hours: DEFAULT_MAX_AGE_HOURS,
         }
     }
 
-    /// Sets the topic subscriptions.
-    pub fn topics(mut self, topics: Vec<Topic>) -> Self {
-        self.topics = topics;
+    /// Sets the followed subreddit feeds.
+    pub fn feeds(mut self, feeds: Vec<Feed>) -> Self {
+        self.feeds = feeds;
         self
     }
 
     /// Sets the polling interval for feed refreshes.
     pub fn poll_interval(mut self, interval: Duration) -> Self {
         self.poll_interval = interval;
-        self
-    }
-
-    /// Sets the feed language (BCP 47 tag, e.g. `en-US` or `nl`), or
-    /// `auto` to detect from the POSIX locale environment.
-    pub fn language(mut self, language: impl Into<String>) -> Self {
-        self.language = language.into();
-        self
-    }
-
-    /// Sets the feed country (ISO 3166-1 alpha-2 code, e.g. `US` or `NL`),
-    /// or `auto` to detect from the POSIX locale environment.
-    pub fn country(mut self, country: impl Into<String>) -> Self {
-        self.country = country.into();
         self
     }
 
@@ -100,9 +81,7 @@ impl BreakingNewsServiceBuilder {
         let state = Arc::new(PollingState::default());
 
         let config = PollingConfig {
-            topics: self.topics.clone(),
-            language: locale::resolve_language(&self.language),
-            country: locale::resolve_country(&self.country),
+            feeds: self.feeds.clone(),
             poll_interval: self.poll_interval,
             notify: self.notify,
             max_items: self.max_items,
@@ -123,9 +102,7 @@ impl BreakingNewsServiceBuilder {
             cancellation_token,
             polling_token: RwLock::new(polling_token),
             poll_interval: RwLock::new(self.poll_interval),
-            topics: RwLock::new(self.topics),
-            language: RwLock::new(self.language),
-            country: RwLock::new(self.country),
+            feeds: RwLock::new(self.feeds),
             notify: RwLock::new(self.notify),
             max_items: RwLock::new(self.max_items),
             max_age_hours: RwLock::new(self.max_age_hours),

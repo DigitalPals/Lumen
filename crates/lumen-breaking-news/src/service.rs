@@ -9,9 +9,8 @@ use tracing::debug;
 
 use crate::{
     builder::BreakingNewsServiceBuilder,
-    locale,
     polling::{self, PollingConfig, PollingState},
-    types::{NewsItem, Topic},
+    types::{Feed, NewsItem},
 };
 
 /// Categorized error for UI display without implementation details.
@@ -32,20 +31,19 @@ pub enum BreakingNewsStatus {
     Loading,
     /// At least one successful fetch has completed.
     Loaded,
-    /// All topics failed to fetch.
+    /// All feeds failed to fetch.
     Error(BreakingNewsErrorKind),
 }
 
-/// Breaking news service polling subscribed topic feeds.
+/// Breaking news service polling followed subreddit feeds.
 ///
 /// Provides reactive access to trending headlines through
 /// `Property<Vec<Arc<NewsItem>>>`, tracks an unread counter for the bar
 /// button badge, and raises desktop notifications for fresh stories.
 ///
 /// All configuration can be changed at runtime via setter methods:
-/// - [`set_topics`](Self::set_topics) - Change topic subscriptions
+/// - [`set_feeds`](Self::set_feeds) - Change followed subreddit feeds
 /// - [`set_poll_interval`](Self::set_poll_interval) - Change polling frequency
-/// - [`set_locale`](Self::set_locale) - Change feed language/country
 /// - [`set_notify`](Self::set_notify) - Toggle desktop notifications
 /// - [`set_max_items`](Self::set_max_items) - Cap headlines kept for the dropdown
 #[derive(Debug)]
@@ -53,15 +51,13 @@ pub struct BreakingNewsService {
     pub(crate) cancellation_token: CancellationToken,
     pub(crate) polling_token: RwLock<CancellationToken>,
     pub(crate) poll_interval: RwLock<Duration>,
-    pub(crate) topics: RwLock<Vec<Topic>>,
-    pub(crate) language: RwLock<String>,
-    pub(crate) country: RwLock<String>,
+    pub(crate) feeds: RwLock<Vec<Feed>>,
     pub(crate) notify: RwLock<bool>,
     pub(crate) max_items: RwLock<usize>,
     pub(crate) max_age_hours: RwLock<u32>,
     pub(crate) state: Arc<PollingState>,
 
-    /// Latest headlines across subscribed topics, newest first.
+    /// Latest headlines across followed feeds, newest first.
     pub items: Property<Vec<Arc<NewsItem>>>,
 
     /// Headlines discovered since the last [`mark_read`](Self::mark_read).
@@ -77,11 +73,11 @@ impl BreakingNewsService {
         BreakingNewsServiceBuilder::new()
     }
 
-    /// Replaces the topic subscriptions.
-    pub fn set_topics(&self, topics: Vec<Topic>) {
-        debug!(?topics, "Updating breaking news topics");
-        if let Ok(mut guard) = self.topics.write() {
-            *guard = topics;
+    /// Replaces the followed subreddit feeds.
+    pub fn set_feeds(&self, feeds: Vec<Feed>) {
+        debug!(?feeds, "Updating breaking news feeds");
+        if let Ok(mut guard) = self.feeds.write() {
+            *guard = feeds;
         }
         self.restart_polling();
     }
@@ -91,20 +87,6 @@ impl BreakingNewsService {
         debug!(?interval, "Updating breaking news polling interval");
         if let Ok(mut guard) = self.poll_interval.write() {
             *guard = interval;
-        }
-        self.restart_polling();
-    }
-
-    /// Updates the feed language (BCP 47 tag) and country (ISO 3166-1
-    /// alpha-2 code). Either value may be `"auto"` to detect from the
-    /// POSIX locale environment.
-    pub fn set_locale(&self, language: String, country: String) {
-        debug!(%language, %country, "Updating breaking news locale");
-        if let Ok(mut guard) = self.language.write() {
-            *guard = language;
-        }
-        if let Ok(mut guard) = self.country.write() {
-            *guard = country;
         }
         self.restart_polling();
     }
@@ -159,25 +141,11 @@ impl BreakingNewsService {
         self.status.set(BreakingNewsStatus::Loading);
 
         let config = PollingConfig {
-            topics: self
-                .topics
+            feeds: self
+                .feeds
                 .read()
                 .map(|guard| guard.clone())
                 .unwrap_or_default(),
-            language: locale::resolve_language(
-                &self
-                    .language
-                    .read()
-                    .map(|guard| guard.clone())
-                    .unwrap_or_else(|_| String::from(locale::AUTO)),
-            ),
-            country: locale::resolve_country(
-                &self
-                    .country
-                    .read()
-                    .map(|guard| guard.clone())
-                    .unwrap_or_else(|_| String::from(locale::AUTO)),
-            ),
             poll_interval: self
                 .poll_interval
                 .read()
@@ -185,7 +153,7 @@ impl BreakingNewsService {
                 .unwrap_or(Duration::from_secs(300)),
             notify: self.notify.read().map(|guard| *guard).unwrap_or(true),
             max_items: self.max_items.read().map(|guard| *guard).unwrap_or(40),
-            max_age_hours: self.max_age_hours.read().map(|guard| *guard).unwrap_or(12),
+            max_age_hours: self.max_age_hours.read().map(|guard| *guard).unwrap_or(6),
         };
 
         let new_token = self.cancellation_token.child_token();

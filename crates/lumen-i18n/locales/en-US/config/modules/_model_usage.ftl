@@ -8,6 +8,9 @@ settings-modules-model-usage-claude-enabled = Claude Code
 settings-modules-model-usage-codex-enabled = Codex CLI
     .description = Show usage for the Codex CLI's subscription
 
+settings-modules-model-usage-kimi-enabled = Kimi Code
+    .description = Show usage for the Kimi Code CLI's subscription
+
 settings-modules-model-usage-provider-order = Provider Order
     .description = Which provider tab comes first in the dropdown
 

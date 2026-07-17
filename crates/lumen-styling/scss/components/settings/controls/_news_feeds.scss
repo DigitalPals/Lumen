@@ -1,0 +1,58 @@
+.news-feeds-control {
+    margin-top: var(--space-xs);
+}
+
+button.module-chip.preset-chip {
+    margin-right: 0;
+}
+
+button.module-chip.chip-selected {
+    background-color: var(--bg-hover);
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.news-feed-card {
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--rounding-element);
+    margin-bottom: var(--space-sm);
+}
+
+.news-feed-header {
+    padding: var(--space-sm) var(--space-md);
+    border-bottom: 1px solid var(--border-subtle);
+}
+
+.news-feed-header button {
+    margin-left: var(--space-xs);
+}
+
+.news-feed-name {
+    font-size: var(--text-md);
+    font-weight: var(--weight-semibold);
+    color: var(--fg-default);
+}
+
+.news-feed-sort {
+    margin-left: var(--space-xs);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+}
+
+.news-feed-filters {
+    padding: var(--space-sm) var(--space-md);
+}
+
+.news-feed-filters entry.news-feed-term-entry {
+    font-size: var(--text-sm);
+}
+
+.news-feed-filters entry.news-feed-term-entry text {
+    padding: var(--space-xs);
+    min-height: 0;
+}
+
+.news-feed-filters entry.news-feed-term-entry:first-child {
+    margin-right: var(--space-sm);
+}

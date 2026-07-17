@@ -46,6 +46,7 @@ impl Component for MediaModule {
     view! {
         gtk::Box {
             add_css_class: "media",
+            set_visible: model.visible.get(),
 
             #[local_ref]
             bar_button -> gtk::MenuButton {},

@@ -4,7 +4,7 @@
 
 # lumen-model-usage
 
-Subscription usage monitoring for AI coding agents (Claude Code, Codex CLI): 5-hour session windows, weekly limits, model-specific limits, and credits.
+Subscription usage monitoring for AI coding agents (Claude Code, Codex CLI, Kimi Code): 5-hour session windows, weekly limits, model-specific limits, and credits.
 
 [![Crates.io](https://img.shields.io/crates/v/lumen-model-usage)](https://crates.io/crates/lumen-model-usage)
 [![docs.rs](https://img.shields.io/docsrs/lumen-model-usage)](https://docs.rs/lumen-model-usage)
@@ -24,7 +24,7 @@ use tokio_stream::StreamExt;
 
 async fn example() {
     let usage = ModelUsageService::builder()
-        .providers(vec![ProviderKind::Claude, ProviderKind::Codex])
+        .providers(vec![ProviderKind::Claude, ProviderKind::Codex, ProviderKind::Kimi])
         .build();
 
     // Snapshot: read the latest usage data
@@ -55,7 +55,7 @@ async fn example() {
 
 ## How it works
 
-The service reads the credential files the agent CLIs already maintain (`~/.claude/.credentials.json`, `~/.codex/auth.json`) — strictly read-only — and polls the same internal usage endpoints the CLIs' own `/usage` and `/status` screens use. Tokens are never refreshed by this crate; expired tokens are reported per provider and recover once the user runs the CLI again.
+The service reads the credential files the agent CLIs already maintain (`~/.claude/.credentials.json`, `~/.codex/auth.json`, `~/.kimi-code/credentials/kimi-code.json`) — strictly read-only — and polls the same internal usage endpoints the CLIs' own `/usage` and `/status` screens use. Tokens are never refreshed by this crate; expired tokens are reported per provider and recover once the user runs the CLI again.
 
 ## License
 

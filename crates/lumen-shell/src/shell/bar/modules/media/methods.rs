@@ -23,9 +23,7 @@ impl MediaModule {
             .get();
         let visible = helpers::compute_visibility(state, hide_when_nothing_playing);
         self.visible.set(visible);
-        if let Some(parent) = root.parent() {
-            parent.set_visible(visible);
-        }
+        root.set_visible(visible);
         force_window_resize(root);
     }
 

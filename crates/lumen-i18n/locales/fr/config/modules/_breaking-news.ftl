@@ -2,44 +2,17 @@
 
 ## Configuration du module Dernières Nouvelles
 
-settings-modules-breaking-news-topic-world = Actualités mondiales
-    .description = S'abonner aux gros titres internationaux
+settings-modules-breaking-news-feeds = Subreddits suivis
+    .description = Flux de subreddits à suivre, chacun avec son propre classement et ses filtres de mots-clés
 
-settings-modules-breaking-news-topic-local = Actualités locales
-    .description = S'abonner aux actualités nationales du pays configuré
+settings-modules-breaking-news-default-sort = Classement par défaut
+    .description = Classement interrogé pour les flux sans tri explicite. Rising fait remonter les articles qui gagnent en traction ; Hot privilégie la popularité durable
 
-settings-modules-breaking-news-topic-business = Actualités économiques
-    .description = S'abonner aux gros titres économiques et financiers
-
-settings-modules-breaking-news-topic-technology = Actualités technologiques
-    .description = S'abonner aux gros titres technologiques
-
-settings-modules-breaking-news-topic-ai = Actualités IA
-    .description = S'abonner aux gros titres sur l'intelligence artificielle
-
-settings-modules-breaking-news-topic-sports = Actualités sportives
-    .description = S'abonner aux gros titres sportifs
-
-settings-modules-breaking-news-topic-science = Actualités scientifiques
-    .description = S'abonner aux gros titres scientifiques
-
-settings-modules-breaking-news-topic-health = Actualités santé
-    .description = S'abonner aux gros titres sur la santé
-
-settings-modules-breaking-news-topic-entertainment = Divertissement
-    .description = S'abonner aux gros titres du divertissement
-
-settings-modules-breaking-news-custom-topics = Sujets personnalisés
-    .description = Requêtes de recherche séparées par des virgules (ex. "formule 1, rust lang")
-
-settings-modules-breaking-news-subreddits = Subreddits
-    .description = Noms de subreddits suivis via Reddit, séparés par des virgules (ex. "worldnews, nba")
-
-settings-modules-breaking-news-language = Langue
-    .description = Langue des flux au format BCP 47 (ex. "fr" ou "nl"), ou "auto" pour détecter depuis la locale du système
-
-settings-modules-breaking-news-country = Pays
-    .description = Pays des flux au format ISO 3166-1 alpha-2 (ex. "FR" ou "NL"), ou "auto" pour détecter depuis la locale du système. Les actualités locales utilisent l'édition de ce pays
+enum-feed-sort-hot = Hot
+enum-feed-sort-rising = Rising
+enum-feed-sort-top-hour = Top (heure)
+enum-feed-sort-top-day = Top (jour)
+enum-feed-sort-new = Nouveaux
 
 settings-modules-breaking-news-max-age-hours = Âge max des articles
     .description = Masquer les articles plus anciens que ce nombre d'heures (0 affiche tout)
@@ -57,7 +30,7 @@ settings-modules-breaking-news-max-items = Nombre max de titres
     .description = Nombre maximal de gros titres conservés pour le menu déroulant
 
 settings-modules-breaking-news-format = Format du libellé
-    .description = Chaîne de format avec les variables : {"{{ count }}"}, {"{{ latest }}"}
+    .description = Chaîne de format avec les variables : {"{{ count }}"} (titres affichés), {"{{ unread }}"} (nouveaux depuis la dernière ouverture), {"{{ latest }}"} (dernier titre)
 
 settings-modules-breaking-news-icon-name = Icône
     .description = Nom de l'icône du module
