@@ -224,6 +224,7 @@ async fn init_core_services(
     }));
 
     let startup_duration = modules.idle_inhibit.startup_duration.get();
+    let auto_start = modules.idle_inhibit.auto_start.get();
 
     let battery_task = tokio::spawn(BatteryService::new());
     let brightness_task = tokio::spawn(BrightnessService::new());
@@ -232,7 +233,7 @@ async fn init_core_services(
     let wallpaper_task = tokio::spawn(async move {
         wallpaper::build_wallpaper_service(&wallpaper_cfg, theming_monitor, color_extractor).await
     });
-    let idle_inhibit_task = tokio::spawn(IdleInhibitService::new(startup_duration));
+    let idle_inhibit_task = tokio::spawn(IdleInhibitService::new(startup_duration, auto_start));
 
     let (battery, brightness, network, wallpaper, idle_inhibit) = tokio::join!(
         async { try_service!(timer, "Battery", spawned(battery_task)) },

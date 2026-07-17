@@ -23,8 +23,13 @@ impl IdleInhibitService {
     /// # Arguments
     ///
     /// * `startup_duration_mins` - Initial duration in minutes (0 = indefinite)
-    pub async fn new(startup_duration_mins: u32) -> Result<Self, Error> {
+    /// * `auto_start` - Enable inhibition immediately on startup
+    pub async fn new(startup_duration_mins: u32, auto_start: bool) -> Result<Self, Error> {
         let state = IdleInhibitState::new(startup_duration_mins);
+
+        if auto_start {
+            state.enable(false);
+        }
 
         let connection = Connection::session()
             .await

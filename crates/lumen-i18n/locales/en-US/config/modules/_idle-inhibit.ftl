@@ -2,6 +2,9 @@
 
 ## Idle Inhibit Module Configuration
 
+settings-modules-idle-inhibit-auto-start = Enable at Startup
+    .description = Automatically enable idle inhibition when the shell starts
+
 settings-modules-idle-inhibit-startup-duration = Startup Duration
     .description = Duration in minutes when service starts (0 for indefinite)
 

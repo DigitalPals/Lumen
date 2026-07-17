@@ -3,7 +3,7 @@
 use lumen_config::Config;
 
 use crate::{
-    editors::{number::number_u32, text::text},
+    editors::{number::number_u32, text::text, toggle::toggle},
     pages::{
         nav::LeafEntry,
         sections::bar_button::{
@@ -43,6 +43,7 @@ pub(crate) fn entry(config: &Config) -> LeafEntry {
                 SectionSpec {
                     title_key: "settings-section-general",
                     items: vec![
+                        toggle(&module.auto_start),
                         number_u32(&module.startup_duration),
                         text(&module.icon_inactive),
                         text(&module.icon_active),

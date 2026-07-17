@@ -96,6 +96,15 @@ impl Component for IdleInhibitModule {
             dropdowns: init.dropdowns,
         };
         let bar_button = model.bar_button.widget();
+
+        // Auto-started inhibition can be reported by the state watcher before
+        // the widget has a native surface; re-sync once realized so the
+        // Wayland inhibitor is actually created.
+        let cmd_sender = sender.command_sender().clone();
+        bar_button.connect_realize(move |_| {
+            let _ = cmd_sender.send(IdleInhibitCmd::StateChanged);
+        });
+
         let widgets = view_output!();
 
         ComponentParts { model, widgets }

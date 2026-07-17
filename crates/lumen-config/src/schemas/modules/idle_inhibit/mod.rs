@@ -12,6 +12,12 @@ use crate::{
 /// Controllable from the CLI: `lumen idle on|off|duration|remaining|status`.
 #[lumen_config(bar_button, i18n_prefix = "settings-modules-idle-inhibit")]
 pub struct IdleInhibitConfig {
+    /// Enable idle inhibition automatically when the shell starts.
+    /// Uses `startup-duration` for the timer; 0 means indefinite.
+    #[serde(rename = "auto-start")]
+    #[default(false)]
+    pub auto_start: ConfigProperty<bool>,
+
     /// Duration in minutes when service starts. 0 means indefinite.
     #[serde(rename = "startup-duration")]
     #[default(60)]

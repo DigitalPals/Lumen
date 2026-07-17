@@ -23,6 +23,7 @@ right = ["idle-inhibit"]
 
 | Field | Type | Default | Description |
 |---|---|---|---|
+| `auto-start` | bool | `false` | Enable idle inhibition automatically when the shell starts. Uses `startup-duration` for the timer; 0 means indefinite. |
 | `startup-duration` | u32 | `60` | Duration in minutes when service starts. 0 means indefinite. |
 | `icon-inactive` | string | `"tb-coffee-off-symbolic"` | Icon when idle inhibitor is inactive. |
 | `icon-active` | string | `"tb-coffee-symbolic"` | Icon when idle inhibitor is active. |
@@ -72,6 +73,7 @@ right = ["idle-inhibit"]
 
 ```toml
 [modules.idle-inhibit]
+auto-start = false
 startup-duration = 60
 icon-inactive = "tb-coffee-off-symbolic"
 icon-active = "tb-coffee-symbolic"

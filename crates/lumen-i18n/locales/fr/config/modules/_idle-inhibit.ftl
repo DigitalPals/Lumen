@@ -2,6 +2,9 @@
 
 ## Configuration du module Inhibiteur de veille
 
+settings-modules-idle-inhibit-auto-start = Activer au démarrage
+    .description = Activer automatiquement l'inhibition de veille au démarrage du shell
+
 settings-modules-idle-inhibit-startup-duration = Durée au démarrage
     .description = Durée en minutes au démarrage du service (0 pour indéfini)
 
