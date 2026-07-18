@@ -121,8 +121,13 @@ impl Component for ModelUsageModule {
         root: &Self::Root,
     ) {
         match msg {
-            ModelUsageCmd::Update { label, class } => {
+            ModelUsageCmd::Update {
+                label,
+                segments,
+                class,
+            } => {
                 self.bar_button.emit(BarButtonInput::SetLabel(label));
+                self.bar_button.emit(BarButtonInput::SetSegments(segments));
 
                 if let Some(old_class) = self.dynamic_class.take() {
                     root.remove_css_class(old_class);

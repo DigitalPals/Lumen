@@ -101,6 +101,22 @@ impl BarButtonClass {
     pub const ICON_END: &'static str = "icon-end";
 }
 
+/// A single icon+text chip in segmented content mode.
+///
+/// When at least one segment is set via [`super::BarButtonInput::SetSegments`],
+/// the button shows these chips instead of the classic single icon + label.
+/// Label truncation (`label_max_chars`) and `icon_position` do not apply to
+/// segments: chips are the whole content.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BarButtonSegment {
+    /// Symbolic icon name (e.g. `si-claude-symbolic`).
+    pub icon_name: String,
+    /// Extra CSS class on the chip for per-segment styling (e.g. `claude`).
+    pub css_class: String,
+    /// Chip text (e.g. `82% weekly`).
+    pub text: String,
+}
+
 /// Output events emitted by bar buttons.
 ///
 /// Parent components handle these events to perform actions like

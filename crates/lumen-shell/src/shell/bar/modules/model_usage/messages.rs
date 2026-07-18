@@ -2,7 +2,7 @@ use std::{rc::Rc, sync::Arc};
 
 use lumen_config::ConfigService;
 use lumen_model_usage::ModelUsageService;
-use lumen_widgets::prelude::BarSettings;
+use lumen_widgets::prelude::{BarButtonSegment, BarSettings};
 
 use crate::shell::bar::dropdowns::DropdownRegistry;
 
@@ -26,6 +26,8 @@ pub(crate) enum ModelUsageMsg {
 pub(crate) enum ModelUsageCmd {
     Update {
         label: String,
+        /// Provider icon chips; empty keeps the classic icon + label display.
+        segments: Vec<BarButtonSegment>,
         class: Option<&'static str>,
     },
 }

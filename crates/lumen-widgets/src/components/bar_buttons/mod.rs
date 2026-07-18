@@ -9,6 +9,6 @@ mod watchers;
 pub use component::{BarButton, BarButtonInit, BarButtonInput};
 pub use lumen_config::schemas::styling::{ColorValue, CssToken};
 pub use types::{
-    BarButtonBehavior, BarButtonClass, BarButtonColors, BarButtonOutput, BarButtonVariant,
-    BarSettings,
+    BarButtonBehavior, BarButtonClass, BarButtonColors, BarButtonOutput, BarButtonSegment,
+    BarButtonVariant, BarSettings,
 };

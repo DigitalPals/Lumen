@@ -77,6 +77,11 @@ pub struct ModelUsageConfig {
     #[default(true)]
     pub label_show: ConfigProperty<bool>,
 
+    /// Replace provider names in the bar label with brand icons.
+    #[serde(rename = "provider-icons")]
+    #[default(false)]
+    pub provider_icons: ConfigProperty<bool>,
+
     /// Label text color token.
     #[serde(rename = "label-color")]
     #[default(ColorValue::Token(CssToken::FgDefault))]

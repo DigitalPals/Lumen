@@ -1,0 +1,97 @@
+// Model Usage bar module: per-provider brand icon chips, shown when the
+// "Provider Icons" setting replaces the classic text label. Each provider's
+// symbolic logo is recolored with its brand color (matching the model-usage
+// dropdown accents); chip background stays the button background.
+//
+// Chip spacing mirrors the classic icon-square module rhythm and keeps the
+// button balanced: icons and trailing labels both carry the margin the
+// variant's square padding would have provided, so the space before the
+// first icon equals the space after the last value. Chip separation comes
+// from the label's right margin plus the next icon's left margin.
+//
+// Block-prefix bars get wider outer edges: that variant has no content
+// margin (the colored block bleeds to the button edge) and pads its label
+// container with the full label padding, so the first/last chip carry that
+// same padding to match the neighbouring modules' rhythm.
+
+.model-usage {
+    .provider-segment {
+        // NB: use longhands — GTK's parser drops two-value margin shorthands
+        // containing calc().
+        .segment-icon {
+            margin-left: calc(var(--bar-btn-icon-padding) * 0.3);
+            margin-right: calc(var(--bar-btn-icon-padding) * 0.3);
+        }
+
+        // Claude and Kimi glyphs fill their whole 16px canvas; the OpenAI
+        // knot sits at ~90%. Scale the full-bleed glyphs down so all three
+        // read at the same optical size. Kimi gets an extra step: a bold
+        // solid letterform reads larger than the thin-stroke marks at equal
+        // bounding-box size, so it shrinks until its body matches the
+        // neighbouring label's cap height.
+        &.claude .segment-icon image {
+            color: #d97757;
+            -gtk-icon-size: calc(var(--bar-btn-icon-size) * 0.9);
+        }
+
+        &.codex .segment-icon image {
+            color: #4fb8a8;
+        }
+
+        &.kimi .segment-icon image {
+            color: #4d6bfe;
+            -gtk-icon-size: calc(var(--bar-btn-icon-size) * 0.8);
+        }
+
+        .segment-label {
+            margin-left: var(--bar-btn-gap);
+            margin-right: calc(var(--bar-btn-icon-padding) * 0.3);
+        }
+    }
+
+    // Block-prefix: no content margin, so the outer edges take the padding
+    // the variant's label-container would have provided. The leading icon
+    // gets 1.5x: a full-height glyph on the plain button background reads
+    // tighter than text at equal distance, so it needs extra air to match
+    // the optical inset of the neighbouring modules' colored blocks.
+    .bar-button.block-prefix {
+        .provider-segment:first-child .segment-icon {
+            margin-left: calc(var(--bar-btn-icon-padding) * 1.5);
+        }
+
+        .provider-segment:last-child .segment-label {
+            margin-right: var(--bar-btn-label-padding);
+        }
+    }
+
+    // Vertical bars: icon above text, chips stacked.
+    .bar-button.vertical {
+        .provider-segment .segment-icon {
+            margin-left: 0;
+            margin-right: 0;
+            margin-top: calc(var(--bar-btn-icon-padding) * 0.3);
+        }
+
+        .provider-segment .segment-label {
+            margin-left: 0;
+            margin-right: 0;
+            margin-top: var(--bar-btn-gap);
+            margin-bottom: calc(var(--bar-btn-icon-padding) * 0.3);
+        }
+    }
+
+    // Vertical block-prefix: the wider outer edge moves to the top/bottom.
+    // Horizontal margins reset here because the horizontal block-prefix
+    // rules above outrank the plain .vertical resets.
+    .bar-button.block-prefix.vertical {
+        .provider-segment:first-child .segment-icon {
+            margin-left: 0;
+            margin-top: calc(var(--bar-btn-icon-padding) * 1.5);
+        }
+
+        .provider-segment:last-child .segment-label {
+            margin-right: 0;
+            margin-bottom: var(--bar-btn-label-padding);
+        }
+    }
+}

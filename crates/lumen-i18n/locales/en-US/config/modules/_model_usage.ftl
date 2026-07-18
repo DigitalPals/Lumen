@@ -14,6 +14,9 @@ settings-modules-model-usage-kimi-enabled = Kimi Code
 settings-modules-model-usage-provider-order = Provider Order
     .description = Which provider tab comes first in the dropdown
 
+settings-modules-model-usage-provider-icons = Provider Icons
+    .description = Replace provider names in the bar label with brand-colored icons. Icon colors are fixed per provider brand; Label Color still applies
+
 settings-modules-model-usage-refresh-interval-seconds = Refresh Interval
     .description = Polling interval in seconds (minimum 120; lower values risk endpoint rate limits)
 

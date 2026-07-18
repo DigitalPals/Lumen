@@ -15,8 +15,8 @@ use relm4::{ComponentParts, ComponentSender, gtk, prelude::*};
 use super::{
     helpers::setup_event_controllers,
     types::{
-        BarButtonBehavior, BarButtonClass, BarButtonColors, BarButtonOutput, BarButtonVariant,
-        BarSettings,
+        BarButtonBehavior, BarButtonClass, BarButtonColors, BarButtonOutput, BarButtonSegment,
+        BarButtonVariant, BarSettings,
     },
     watchers::{spawn_icon_position_watcher, spawn_variant_watcher},
 };
@@ -46,6 +46,10 @@ pub enum BarButtonInput {
     SetIcon(String),
     /// Update the label.
     SetLabel(String),
+    /// Replace the classic icon+label with per-segment chips.
+    ///
+    /// An empty vec restores the classic icon + label display.
+    SetSegments(Vec<BarButtonSegment>),
     /// Update the tooltip.
     SetTooltip(Option<String>),
     /// Lock label width to prevent resize while a popover is open.
@@ -74,6 +78,11 @@ pub struct BarButton {
     tooltip: Option<String>,
     size_frozen: bool,
     pending_label: Option<String>,
+    /// Segment chips replacing the classic icon+label when non-empty.
+    segments: Vec<BarButtonSegment>,
+    pending_segments: Option<Vec<BarButtonSegment>>,
+    /// Box the segment chips are built into; captured after view init.
+    segments_container: Option<gtk::Box>,
     pub(super) variant: BarButtonVariant,
     pub(super) colors: BarButtonColors,
     pub(super) behavior: BarButtonBehavior,
@@ -123,7 +132,7 @@ impl Component for BarButton {
                     add_css_class: "icon-container",
 
                     #[watch]
-                    set_visible: model.behavior.show_icon.get(),
+                    set_visible: model.behavior.show_icon.get() && model.segments.is_empty(),
 
                     #[watch]
                     set_hexpand: model.icon_should_center(),
@@ -144,7 +153,7 @@ impl Component for BarButton {
                     add_css_class: "label-container",
 
                     #[watch]
-                    set_visible: model.behavior.show_label.get(),
+                    set_visible: model.behavior.show_label.get() && model.segments.is_empty(),
 
                     #[watch]
                     set_hexpand: model.settings.is_vertical.get(),
@@ -167,6 +176,20 @@ impl Component for BarButton {
                         set_max_width_chars: model.max_width_chars(),
                     },
                 },
+
+                #[name = "segments_container"]
+                gtk::Box {
+                    add_css_class: "segments-container",
+
+                    #[watch]
+                    set_visible: !model.segments.is_empty(),
+
+                    #[watch]
+                    set_orientation: model.orientation(),
+
+                    #[watch]
+                    set_hexpand: model.settings.is_vertical.get(),
+                },
             },
         }
     }
@@ -179,12 +202,15 @@ impl Component for BarButton {
         let css_provider = gtk::CssProvider::new();
         let scroll_sensitivity = init.settings.scroll_sensitivity;
 
-        let model = BarButton {
+        let mut model = BarButton {
             icon: init.icon,
             label: init.label,
             tooltip: init.tooltip,
             size_frozen: false,
             pending_label: None,
+            segments: Vec::new(),
+            pending_segments: None,
+            segments_container: None,
             variant: init.settings.variant.get(),
             colors: init.colors,
             behavior: init.behavior,
@@ -200,6 +226,8 @@ impl Component for BarButton {
         model.apply_css_classes(&root);
 
         let widgets = view_output!();
+
+        model.segments_container = Some(widgets.segments_container.clone());
 
         if model.settings.icon_position.get() == IconPosition::End {
             widgets
@@ -225,6 +253,14 @@ impl Component for BarButton {
                     self.label = label;
                 }
             }
+            BarButtonInput::SetSegments(segments) => {
+                if self.size_frozen {
+                    self.pending_segments = Some(segments);
+                } else if self.segments != segments {
+                    self.segments = segments;
+                    self.rebuild_segments();
+                }
+            }
             BarButtonInput::SetTooltip(tooltip) => self.tooltip = tooltip,
             BarButtonInput::FreezeSize => {
                 self.size_frozen = true;
@@ -233,6 +269,10 @@ impl Component for BarButton {
                 self.size_frozen = false;
                 if let Some(label) = self.pending_label.take() {
                     self.label = label;
+                }
+                if let Some(segments) = self.pending_segments.take() {
+                    self.segments = segments;
+                    self.rebuild_segments();
                 }
             }
             BarButtonInput::ConfigChanged => {}
@@ -262,6 +302,7 @@ impl Component for BarButton {
             BarButtonCmd::ConfigChanged => {
                 self.reload_css();
                 self.apply_css_classes(root);
+                self.rebuild_segments();
                 force_window_resize(root);
             }
         }
@@ -306,6 +347,45 @@ impl BarButton {
             gtk::Orientation::Vertical
         } else {
             gtk::Orientation::Horizontal
+        }
+    }
+
+    /// Rebuilds the segment chips inside the segments container.
+    ///
+    /// Called when segments change and on config changes so `show_icon` /
+    /// `show_label` toggles and orientation flips re-render chips live.
+    fn rebuild_segments(&self) {
+        let Some(container) = &self.segments_container else {
+            return;
+        };
+
+        while let Some(child) = container.first_child() {
+            container.remove(&child);
+        }
+
+        let orientation = self.orientation();
+        for segment in &self.segments {
+            let chip = gtk::Box::new(orientation, 0);
+            chip.add_css_class("provider-segment");
+            chip.add_css_class(&segment.css_class);
+
+            let icon_container = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+            icon_container.add_css_class("segment-icon");
+            icon_container.set_visible(self.behavior.show_icon.get());
+
+            let image = gtk::Image::from_icon_name(&segment.icon_name);
+            image.set_halign(gtk::Align::Center);
+            image.set_valign(gtk::Align::Center);
+            icon_container.append(&image);
+            chip.append(&icon_container);
+
+            let label = gtk::Label::new(Some(&segment.text));
+            label.add_css_class("bar-button-label");
+            label.add_css_class("segment-label");
+            label.set_visible(self.behavior.show_label.get());
+            chip.append(&label);
+
+            container.append(&chip);
         }
     }
 

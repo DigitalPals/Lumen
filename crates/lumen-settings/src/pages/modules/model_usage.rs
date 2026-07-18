@@ -52,6 +52,7 @@ pub(crate) fn entry(config: &Config) -> LeafEntry {
                         toggle(&module.codex_enabled),
                         toggle(&module.kimi_enabled),
                         enum_select(&module.provider_order),
+                        toggle(&module.provider_icons),
                         number_u32(&module.refresh_interval_seconds),
                         scale(&module.dropdown_scale),
                         text(&module.icon_name),
