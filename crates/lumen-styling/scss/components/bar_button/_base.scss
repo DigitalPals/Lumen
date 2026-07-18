@@ -83,4 +83,10 @@ menubutton.bar-button {
     &.basic.icon-end.vertical.label-only .bar-button-label {
         margin-bottom: 0;
     }
+
+    // Segmented mode: each chip is its own pill; the outer toggle becomes an
+    // invisible click target.
+    &.segmented > button.toggle {
+        background-color: transparent;
+    }
 }

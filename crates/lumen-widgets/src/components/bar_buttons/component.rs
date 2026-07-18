@@ -243,7 +243,7 @@ impl Component for BarButton {
         ComponentParts { model, widgets }
     }
 
-    fn update(&mut self, msg: Self::Input, _sender: ComponentSender<Self>, _root: &Self::Root) {
+    fn update(&mut self, msg: Self::Input, _sender: ComponentSender<Self>, root: &Self::Root) {
         match msg {
             BarButtonInput::SetIcon(icon) => self.icon = icon,
             BarButtonInput::SetLabel(label) => {
@@ -259,6 +259,7 @@ impl Component for BarButton {
                 } else if self.segments != segments {
                     self.segments = segments;
                     self.rebuild_segments();
+                    self.apply_css_classes(root);
                 }
             }
             BarButtonInput::SetTooltip(tooltip) => self.tooltip = tooltip,
@@ -273,6 +274,7 @@ impl Component for BarButton {
                 if let Some(segments) = self.pending_segments.take() {
                     self.segments = segments;
                     self.rebuild_segments();
+                    self.apply_css_classes(root);
                 }
             }
             BarButtonInput::ConfigChanged => {}
@@ -321,6 +323,10 @@ impl BarButton {
             BarButtonVariant::BlockPrefix => "block-prefix",
             BarButtonVariant::IconSquare => "icon-square",
         });
+
+        if !self.segments.is_empty() {
+            classes.push(BarButtonClass::SEGMENTED);
+        }
 
         if !self.behavior.show_label.get() {
             classes.push(BarButtonClass::ICON_ONLY);

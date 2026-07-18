@@ -99,6 +99,9 @@ impl BarButtonClass {
 
     /// Applied when icon is positioned after the label.
     pub const ICON_END: &'static str = "icon-end";
+
+    /// Applied when segment chips replace the classic icon+label.
+    pub const SEGMENTED: &'static str = "segmented";
 }
 
 /// A single icon+text chip in segmented content mode.

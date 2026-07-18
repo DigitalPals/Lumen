@@ -1,97 +1,152 @@
-// Model Usage bar module: per-provider brand icon chips, shown when the
-// "Provider Icons" setting replaces the classic text label. Each provider's
-// symbolic logo is recolored with its brand color (matching the model-usage
-// dropdown accents); chip background stays the button background.
+// Model Usage segmented chips: each provider renders as a miniature bar
+// module — its own pill (same bg/rounding as button.toggle), a brand-colored
+// icon treatment matching the active button variant, and the bar's module
+// gap between chips. The outer menubutton stays the single click/dropdown
+// target; its toggle bg is cleared via .segmented (bar_button/_base.scss).
 //
-// Chip spacing mirrors the classic icon-square module rhythm and keeps the
-// button balanced: icons and trailing labels both carry the margin the
-// variant's square padding would have provided, so the space before the
-// first icon equals the space after the last value. Chip separation comes
-// from the label's right margin plus the next icon's left margin.
+// Optical sizing: Claude and Kimi glyphs fill their whole 16px canvas while
+// the OpenAI knot sits at ~90%, so they get scaled -gtk-icon-size (Kimi an
+// extra step: a bold solid letterform reads larger than thin-stroke marks at
+// equal bounding-box size). min-width/min-height on .segment-icon keeps every
+// colored square/block the same size regardless; images center from Rust.
 //
-// Block-prefix bars get wider outer edges: that variant has no content
-// margin (the colored block bleeds to the button edge) and pads its label
-// container with the full label padding, so the first/last chip carry that
-// same padding to match the neighbouring modules' rhythm.
+// NB: use single-value margin/padding shorthands only — GTK's parser drops
+// two-value shorthands containing calc().
+
+$brand-claude: #d97757;
+$brand-codex: #4fb8a8;
+$brand-kimi: #4d6bfe;
 
 .model-usage {
+    // Chip = pill, identical to menubutton.bar-button > button.toggle.
     .provider-segment {
-        // NB: use longhands — GTK's parser drops two-value margin shorthands
-        // containing calc().
-        .segment-icon {
-            margin-left: calc(var(--bar-btn-icon-padding) * 0.3);
-            margin-right: calc(var(--bar-btn-icon-padding) * 0.3);
-        }
+        background-color: color-mix(
+            in srgb,
+            var(--bar-btn-bg) var(--bar-button-bg-opacity),
+            transparent
+        );
+        border-radius: var(--bar-button-rounding-element);
+    }
 
-        // Claude and Kimi glyphs fill their whole 16px canvas; the OpenAI
-        // knot sits at ~90%. Scale the full-bleed glyphs down so all three
-        // read at the same optical size. Kimi gets an extra step: a bold
-        // solid letterform reads larger than the thin-stroke marks at equal
-        // bounding-box size, so it shrinks until its body matches the
-        // neighbouring label's cap height.
-        &.claude .segment-icon image {
-            color: #d97757;
-            -gtk-icon-size: calc(var(--bar-btn-icon-size) * 0.9);
-        }
+    // Inter-chip gap = inter-module gap (--bar-module-gap-px inherits from .bar).
+    .provider-segment + .provider-segment {
+        margin-left: calc(var(--bar-module-gap-px) * 1px);
+    }
 
-        &.codex .segment-icon image {
-            color: #4fb8a8;
-        }
+    .bar-button.vertical .provider-segment + .provider-segment {
+        margin-left: 0;
+        margin-top: calc(var(--bar-module-gap-px) * 1px);
+    }
 
-        &.kimi .segment-icon image {
-            color: #4d6bfe;
-            -gtk-icon-size: calc(var(--bar-btn-icon-size) * 0.8);
+    // Chips own the module's visual edges; kill any variant content margin so
+    // first/last pills align flush with neighbouring modules.
+    .bar-button.segmented .bar-button-content {
+        margin: 0;
+    }
+
+    // Per-glyph optical compensation (all variants).
+    .provider-segment.claude .segment-icon image {
+        -gtk-icon-size: calc(var(--bar-btn-icon-size) * 0.9);
+    }
+
+    .provider-segment.kimi .segment-icon image {
+        -gtk-icon-size: calc(var(--bar-btn-icon-size) * 0.8);
+    }
+
+    // ---- basic: glyph + label inside the pill; glyph carries brand color.
+    .bar-button.basic {
+        .provider-segment {
+            padding: var(--bar-btn-label-padding);
         }
 
         .segment-label {
             margin-left: var(--bar-btn-gap);
-            margin-right: calc(var(--bar-btn-icon-padding) * 0.3);
-        }
-    }
-
-    // Block-prefix: no content margin, so the outer edges take the padding
-    // the variant's label-container would have provided. The leading icon
-    // gets 1.5x: a full-height glyph on the plain button background reads
-    // tighter than text at equal distance, so it needs extra air to match
-    // the optical inset of the neighbouring modules' colored blocks.
-    .bar-button.block-prefix {
-        .provider-segment:first-child .segment-icon {
-            margin-left: calc(var(--bar-btn-icon-padding) * 1.5);
         }
 
-        .provider-segment:last-child .segment-label {
-            margin-right: var(--bar-btn-label-padding);
-        }
-    }
-
-    // Vertical bars: icon above text, chips stacked.
-    .bar-button.vertical {
-        .provider-segment .segment-icon {
+        &.vertical .segment-label {
             margin-left: 0;
-            margin-right: 0;
-            margin-top: calc(var(--bar-btn-icon-padding) * 0.3);
-        }
-
-        .provider-segment .segment-label {
-            margin-left: 0;
-            margin-right: 0;
             margin-top: var(--bar-btn-gap);
-            margin-bottom: calc(var(--bar-btn-icon-padding) * 0.3);
         }
+
+        .provider-segment.claude .segment-icon image { color: $brand-claude; }
+        .provider-segment.codex .segment-icon image { color: $brand-codex; }
+        .provider-segment.kimi .segment-icon image { color: $brand-kimi; }
     }
 
-    // Vertical block-prefix: the wider outer edge moves to the top/bottom.
-    // Horizontal margins reset here because the horizontal block-prefix
-    // rules above outrank the plain .vertical resets.
-    .bar-button.block-prefix.vertical {
-        .provider-segment:first-child .segment-icon {
+    // ---- icon-square: brand square inside the pill, mirrors _icon_square.scss.
+    .bar-button.icon-square {
+        .provider-segment {
+            padding: calc(var(--bar-btn-label-padding) * 0.75);
+        }
+
+        .segment-icon {
+            border-radius: var(--bar-button-rounding-element);
+            // Constant square = full-size glyph + 2 x 0.3 icon padding.
+            min-width: calc(var(--bar-btn-icon-size) + var(--bar-btn-icon-padding) * 0.6);
+            min-height: calc(var(--bar-btn-icon-size) + var(--bar-btn-icon-padding) * 0.6);
+
+            image {
+                color: var(--bar-btn-icon-color);
+            }
+        }
+
+        .segment-label {
+            margin-left: var(--bar-btn-gap);
+        }
+
+        &.vertical .segment-label {
             margin-left: 0;
-            margin-top: calc(var(--bar-btn-icon-padding) * 1.5);
+            margin-top: var(--bar-btn-gap);
         }
 
-        .provider-segment:last-child .segment-label {
-            margin-right: 0;
-            margin-bottom: var(--bar-btn-label-padding);
-        }
+        .provider-segment.claude .segment-icon { background-color: $brand-claude; }
+        .provider-segment.codex .segment-icon { background-color: $brand-codex; }
+        .provider-segment.kimi .segment-icon { background-color: $brand-kimi; }
     }
+
+    // ---- block-prefix: brand block bleeds to the chip's leading edge,
+    // mirrors _block_prefix.scss (block fills the chip cross-axis:
+    // .segment-icon defaults to Align::Fill in Rust).
+    .bar-button.block-prefix {
+        .segment-icon {
+            border-top-left-radius: var(--bar-button-rounding-element);
+            border-bottom-left-radius: var(--bar-button-rounding-element);
+            min-width: calc(var(--bar-btn-icon-size) + var(--bar-btn-icon-padding) * 2);
+
+            image {
+                color: var(--bar-btn-icon-color);
+                margin: var(--bar-btn-icon-padding);
+            }
+        }
+
+        .segment-label {
+            margin: var(--bar-btn-label-padding);
+        }
+
+        // Icon-only chips: the block is the whole pill.
+        &.icon-only .segment-icon {
+            border-radius: var(--bar-button-rounding-element);
+        }
+
+        &.vertical .segment-icon {
+            border-radius: 0;
+            border-top-left-radius: var(--bar-button-rounding-element);
+            border-top-right-radius: var(--bar-button-rounding-element);
+            min-width: 0;
+            min-height: calc(var(--bar-btn-icon-size) + var(--bar-btn-icon-padding) * 2);
+        }
+
+        .provider-segment.claude .segment-icon { background-color: $brand-claude; }
+        .provider-segment.codex .segment-icon { background-color: $brand-codex; }
+        .provider-segment.kimi .segment-icon { background-color: $brand-kimi; }
+    }
+
+    // Mirror the per-button rounding modifiers (bar_button/_modifiers.scss
+    // targets button.toggle) onto the chip pills.
+    .bar-button.radius-none .provider-segment { border-radius: var(--radius-none); }
+    .bar-button.radius-sm .provider-segment { border-radius: var(--bar-radius-sm); }
+    .bar-button.radius-md .provider-segment { border-radius: var(--bar-radius-md); }
+    .bar-button.radius-lg .provider-segment { border-radius: var(--bar-radius-lg); }
+    .bar-button.radius-xl .provider-segment { border-radius: var(--bar-radius-xl); }
+    .bar-button.radius-full .provider-segment { border-radius: var(--radius-full); }
 }
