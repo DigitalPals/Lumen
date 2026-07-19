@@ -2341,11 +2341,12 @@ dependencies = [
 
 [[package]]
 name = "lumen-breaking-news"
-version = "0.1.0"
+version = "0.7.6"
 dependencies = [
  "chrono",
  "lumen-core",
  "quick-xml",
+ "rand 0.9.4",
  "reqwest",
  "thiserror 2.0.18",
  "tokio",

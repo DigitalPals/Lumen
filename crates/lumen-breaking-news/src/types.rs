@@ -117,7 +117,9 @@ pub struct NewsItem {
     pub comments: String,
     /// Domain of the linked article, when the post links off-site.
     pub source: Option<String>,
-    /// Subreddit the item was fetched from, without the `r/` prefix.
+    /// Subreddit the item belongs to, without the `r/` prefix. Parsed
+    /// from the entry's comments link, so items from combined
+    /// multi-subreddit listings stay attributable to their feed.
     pub subreddit: String,
     /// Publication timestamp, when the feed provides it.
     pub published: Option<DateTime<Utc>>,

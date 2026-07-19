@@ -8,7 +8,7 @@ use tokio_util::sync::CancellationToken;
 use tracing::debug;
 
 use crate::{
-    builder::BreakingNewsServiceBuilder,
+    builder::{BreakingNewsServiceBuilder, clamp_poll_interval},
     polling::{self, PollingConfig, PollingState},
     types::{Feed, NewsItem},
 };
@@ -82,8 +82,10 @@ impl BreakingNewsService {
         self.restart_polling();
     }
 
-    /// Updates the polling interval.
+    /// Updates the polling interval. Intervals below 5 minutes are
+    /// raised to the minimum Reddit's rate limit allows.
     pub fn set_poll_interval(&self, interval: Duration) {
+        let interval = clamp_poll_interval(interval);
         debug!(?interval, "Updating breaking news polling interval");
         if let Ok(mut guard) = self.poll_interval.write() {
             *guard = interval;

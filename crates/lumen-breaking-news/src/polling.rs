@@ -6,26 +6,36 @@ use std::{
 
 use chrono::Utc;
 use lumen_core::Property;
-use tokio::time::{interval, sleep};
+use tokio::time::sleep;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, warn};
 
 use crate::{
     error::{Error, error_chain},
-    notify, provider,
+    notify,
+    provider::{self, FetchedFeed, RateLimit, sanitize_subreddit},
     service::{BreakingNewsErrorKind, BreakingNewsStatus},
-    types::{Feed, NewsItem},
+    types::{Feed, NewsItem, SortMode},
 };
 
 const MAX_RETRIES: u32 = 2;
 const INITIAL_RETRY_DELAY: Duration = Duration::from_secs(5);
 
-/// Pause between feed requests within one refresh; a burst of
+/// Pause between listing requests within one refresh; a burst of
 /// back-to-back requests is what trips Reddit's per-IP rate limit.
 const FEED_SPACING: Duration = Duration::from_secs(2);
 
-/// Network pause after a 429 without a Retry-After header.
+/// Network pause after a 429 that names no retry window of its own.
 const DEFAULT_COOLDOWN: Duration = Duration::from_secs(90);
+
+/// Upper bound for the per-listing backoff after consecutive failures.
+const MAX_BACKOFF: Duration = Duration::from_secs(60 * 60);
+
+/// Connection attempts longer than this are abandoned.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Whole-request ceiling so a hung connection cannot stall polling.
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// A cached response still this close to the poll interval counts as
 /// stale, so the regular tick refetches instead of serving cache.
@@ -49,13 +59,20 @@ pub(crate) struct PollingState {
     /// Links dismissed via the dropdown's clear button; they stay hidden
     /// until they naturally leave the feeds.
     pub(crate) dismissed: Mutex<HashSet<String>>,
-    /// Raw (unfiltered) fetch results per feed key. Settings changes
+    /// Raw (unfiltered) fetch results per listing key. Settings changes
     /// restart polling; serving restarts from this cache keeps them free
     /// of network traffic.
     cache: Mutex<HashMap<String, CachedFetch>>,
     /// After a 429, no request goes out until this instant; stale cache
     /// is served instead.
     cooldown_until: Mutex<Option<Instant>>,
+    /// Server-reported pause: when Reddit's rate-limit headers report an
+    /// exhausted window, no request goes out until it resets.
+    pace_until: Mutex<Option<Instant>>,
+    /// Consecutive non-rate-limit fetch failures per listing key,
+    /// driving an exponential backoff so a dead or blocked listing is
+    /// not hammered every tick.
+    failures: Mutex<HashMap<String, FetchBackoff>>,
 }
 
 #[derive(Debug)]
@@ -64,15 +81,27 @@ struct CachedFetch {
     items: Vec<NewsItem>,
 }
 
+/// Backoff state of a listing that keeps failing.
+#[derive(Debug, Clone)]
+struct FetchBackoff {
+    /// Consecutive failures so far.
+    failures: u32,
+    /// Do not fetch again before this instant.
+    retry_at: Instant,
+    /// Error kind of the last failure, for status reporting.
+    kind: BreakingNewsErrorKind,
+}
+
 impl PollingState {
-    /// Returns the cached response for a feed when younger than `max_age`.
+    /// Returns the cached response for a listing when younger than
+    /// `max_age`.
     fn cached(&self, key: &str, max_age: Duration) -> Option<Vec<NewsItem>> {
         let cache = self.cache.lock().ok()?;
         let entry = cache.get(key)?;
         (entry.fetched_at.elapsed() < max_age).then(|| entry.items.clone())
     }
 
-    /// Returns the cached response for a feed regardless of age.
+    /// Returns the cached response for a listing regardless of age.
     fn cached_stale(&self, key: &str) -> Option<Vec<NewsItem>> {
         let cache = self.cache.lock().ok()?;
         cache.get(key).map(|entry| entry.items.clone())
@@ -90,10 +119,14 @@ impl PollingState {
         }
     }
 
-    /// Drops cache entries for feeds that are no longer followed.
-    fn prune_cache(&self, live_keys: &HashSet<String>) {
+    /// Drops cache and backoff entries for listings that are no longer
+    /// followed.
+    fn prune(&self, live_keys: &HashSet<String>) {
         if let Ok(mut cache) = self.cache.lock() {
             cache.retain(|key, _| live_keys.contains(key));
+        }
+        if let Ok(mut failures) = self.failures.lock() {
+            failures.retain(|key, _| live_keys.contains(key));
         }
     }
 
@@ -110,6 +143,146 @@ impl PollingState {
             *guard = Some(Instant::now() + duration);
         }
     }
+
+    /// Remaining server-reported wait before the next request, when
+    /// Reddit reported an exhausted rate-limit window.
+    fn pace_wait(&self) -> Option<Duration> {
+        self.pace_until
+            .lock()
+            .ok()
+            .and_then(|guard| *guard)
+            .map(|until| until.saturating_duration_since(Instant::now()))
+            .filter(|wait| !wait.is_zero())
+    }
+
+    /// Records the rate-limit bookkeeping of a response; an (almost)
+    /// exhausted window pauses outgoing requests until it resets.
+    fn note_rate_limit(&self, rate_limit: Option<RateLimit>) {
+        let Some(limit) = rate_limit else {
+            return;
+        };
+        if limit.remaining < 1.0
+            && let Ok(mut guard) = self.pace_until.lock()
+        {
+            *guard = Some(Instant::now() + Duration::from_secs(limit.reset.clamp(1, 600)));
+        }
+    }
+
+    /// Remaining backoff for a listing that keeps failing, along with
+    /// the error kind that caused it.
+    fn backoff_wait(&self, key: &str) -> Option<(Duration, BreakingNewsErrorKind)> {
+        let failures = self.failures.lock().ok()?;
+        let backoff = failures.get(key)?;
+        let wait = backoff.retry_at.saturating_duration_since(Instant::now());
+        (!wait.is_zero()).then(|| (wait, backoff.kind.clone()))
+    }
+
+    /// Grows a listing's backoff exponentially: one poll interval after
+    /// the first failure, doubling per consecutive failure, capped.
+    fn note_failure(&self, key: &str, kind: BreakingNewsErrorKind, base: Duration) {
+        if let Ok(mut failures) = self.failures.lock() {
+            let failures_so_far = failures.get(key).map_or(0, |backoff| backoff.failures);
+            let delay = base
+                .saturating_mul(2u32.saturating_pow(failures_so_far.min(10)))
+                .min(MAX_BACKOFF);
+            failures.insert(
+                key.to_owned(),
+                FetchBackoff {
+                    failures: failures_so_far + 1,
+                    retry_at: Instant::now() + delay,
+                    kind,
+                },
+            );
+        }
+    }
+
+    fn note_success(&self, key: &str) {
+        if let Ok(mut failures) = self.failures.lock() {
+            failures.remove(key);
+        }
+    }
+}
+
+/// Feeds sharing a sort mode, fetched together as one combined
+/// ("multireddit") listing: N feeds cost one request, which is what
+/// Reddit's anonymous per-IP quota can actually sustain.
+#[derive(Debug)]
+struct FeedGroup {
+    sort: SortMode,
+    /// Sanitized, deduplicated subreddit names in request order.
+    names: Vec<String>,
+    /// Cache and backoff key, e.g. `linux+rust:hot`.
+    key: String,
+    feeds: Vec<Feed>,
+}
+
+/// Buckets feeds by sort mode so each bucket fetches as one combined
+/// listing. Buckets with no fetchable subreddit name are dropped.
+fn group_feeds(feeds: &[Feed]) -> Vec<FeedGroup> {
+    let mut by_sort: HashMap<SortMode, Vec<Feed>> = HashMap::new();
+    for feed in feeds {
+        by_sort.entry(feed.sort).or_default().push(feed.clone());
+    }
+
+    let mut groups: Vec<FeedGroup> = by_sort
+        .into_iter()
+        .filter_map(|(sort, feeds)| {
+            let mut names: Vec<String> = feeds
+                .iter()
+                .map(|feed| sanitize_subreddit(&feed.subreddit))
+                .filter(|name| !name.is_empty())
+                .collect();
+            names.sort_by_key(|name| name.to_lowercase());
+            names.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
+            if names.is_empty() {
+                return None;
+            }
+            Some(FeedGroup {
+                sort,
+                key: format!("{}:{}", names.join("+").to_lowercase(), sort.key()),
+                names,
+                feeds,
+            })
+        })
+        .collect();
+    groups.sort_by(|a, b| a.key.cmp(&b.key));
+    groups
+}
+
+/// Splits a combined listing back into per-feed results, applying each
+/// feed's keyword filters to its own subreddit's items.
+fn distribute(group: &FeedGroup, items: Vec<NewsItem>) -> Vec<(Feed, Vec<NewsItem>)> {
+    group
+        .feeds
+        .iter()
+        .map(|feed| {
+            let name = sanitize_subreddit(&feed.subreddit);
+            let owned: Vec<NewsItem> = items
+                .iter()
+                .filter(|item| item.subreddit.eq_ignore_ascii_case(&name))
+                .cloned()
+                .collect();
+            (feed.clone(), admit(feed, owned))
+        })
+        .collect()
+}
+
+/// Serves the stale cache of a group that cannot be fetched right now.
+fn serve_stale(
+    state: &Arc<PollingState>,
+    group: &FeedGroup,
+    results: &mut Vec<(Feed, Vec<NewsItem>)>,
+) {
+    if let Some(items) = state.cached_stale(&group.key) {
+        results.extend(distribute(group, items));
+    }
+}
+
+/// Stretches a wait by up to 30% so a fleet of shells does not hit
+/// Reddit in lockstep; never shortens it, so cache freshness windows
+/// and server-mandated resets always lapse first.
+fn jittered(base: Duration) -> Duration {
+    base.mul_f64(1.0 + rand::random_range(0.0..0.3))
 }
 
 pub(crate) struct PollingConfig {
@@ -130,21 +303,32 @@ pub(crate) fn spawn(
     config: PollingConfig,
 ) {
     tokio::spawn(async move {
-        let client = reqwest::Client::new();
+        let client = reqwest::Client::builder()
+            .connect_timeout(CONNECT_TIMEOUT)
+            .timeout(REQUEST_TIMEOUT)
+            .build()
+            .unwrap_or_else(|_| reqwest::Client::new());
         let connection = zbus::Connection::session().await.ok();
         if connection.is_none() {
             warn!("session bus unavailable, breaking news notifications disabled");
         }
 
-        let mut ticker = interval(config.poll_interval);
-
+        // The first pass runs immediately; later passes wait a jittered
+        // interval so a fleet of shells does not poll in lockstep.
+        let mut first = true;
         loop {
+            let wait = if std::mem::take(&mut first) {
+                Duration::ZERO
+            } else {
+                jittered(config.poll_interval)
+            };
+
             tokio::select! {
                 () = token.cancelled() => {
                     debug!("breaking news polling stopped");
                     return;
                 }
-                _ = ticker.tick() => {
+                () = sleep(wait) => {
                     if config.feeds.is_empty() {
                         items.set(Vec::new());
                         status.set(BreakingNewsStatus::Loaded);
@@ -172,66 +356,86 @@ pub(crate) fn spawn(
     });
 }
 
-/// Fetches every followed feed and applies its keyword filters; fails
-/// only when *all* feeds come up empty-handed.
+/// Fetches every listing group and applies each feed's keyword filters;
+/// fails only when *all* feeds come up empty-handed.
 ///
-/// Cache-first: responses younger than the poll interval are reused
-/// without touching the network, which makes the polling restarts
-/// triggered by settings changes free. A 429 puts all network traffic
-/// on a cooldown and serves stale cache instead of retrying.
+/// Feeds sharing a sort mode are batched into one combined listing
+/// request. Cache-first: responses younger than the poll interval are
+/// reused without touching the network, which makes the polling
+/// restarts triggered by settings changes free. A 429 puts all network
+/// traffic on a cooldown, Reddit's rate-limit headers pace requests
+/// between groups, and consecutive non-rate-limit failures back a
+/// listing off exponentially; all three serve stale cache meanwhile.
 async fn refresh(
     client: &reqwest::Client,
     token: &CancellationToken,
     config: &PollingConfig,
     state: &Arc<PollingState>,
 ) -> Result<Vec<(Feed, Vec<NewsItem>)>, BreakingNewsErrorKind> {
-    let live_keys: HashSet<String> = config.feeds.iter().map(Feed::key).collect();
-    state.prune_cache(&live_keys);
+    let groups = group_feeds(&config.feeds);
+    let live_keys: HashSet<String> = groups.iter().map(|group| group.key.clone()).collect();
+    state.prune(&live_keys);
 
     let freshness = config.poll_interval.saturating_sub(CACHE_MARGIN);
     let mut results = Vec::new();
     let mut last_error = None;
     let mut requested = false;
 
-    for feed in &config.feeds {
-        let key = feed.key();
-
-        if let Some(items) = state.cached(&key, freshness) {
-            results.push((feed.clone(), admit(feed, items)));
+    for group in &groups {
+        if let Some(items) = state.cached(&group.key, freshness) {
+            results.extend(distribute(group, items));
             continue;
         }
 
         // During a rate-limit cooldown, stale headlines beat another 429.
         if state.cooldown_active() {
             last_error = Some(BreakingNewsErrorKind::RateLimited);
-            if let Some(items) = state.cached_stale(&key) {
-                results.push((feed.clone(), admit(feed, items)));
-            }
+            serve_stale(state, group, &mut results);
             continue;
         }
 
-        if requested {
+        // A listing that keeps failing (private, banned, typo'd) is
+        // skipped until its backoff lapses.
+        if let Some((_wait, kind)) = state.backoff_wait(&group.key) {
+            last_error = Some(kind);
+            serve_stale(state, group, &mut results);
+            continue;
+        }
+
+        // Space requests out; when Reddit's headers report an exhausted
+        // window, hold off until it resets instead of hitting a 429.
+        let spacing = if requested {
+            FEED_SPACING
+        } else {
+            Duration::ZERO
+        };
+        let wait = spacing.max(state.pace_wait().unwrap_or(Duration::ZERO));
+        if !wait.is_zero() {
+            let wait = jittered(wait);
             tokio::select! {
                 () = token.cancelled() => break,
-                () = sleep(FEED_SPACING) => {}
+                () = sleep(wait) => {}
             }
         }
         requested = true;
 
-        match fetch_with_retry(client, token, feed).await {
-            Ok(items) => {
-                state.store(key, items.clone());
-                results.push((feed.clone(), admit(feed, items)));
+        match fetch_with_retry(client, token, group).await {
+            Ok(fetched) => {
+                state.note_rate_limit(fetched.rate_limit);
+                state.note_success(&group.key);
+                state.store(group.key.clone(), fetched.items.clone());
+                results.extend(distribute(group, fetched.items));
             }
             Err(err) => {
+                let kind = BreakingNewsErrorKind::from(&err);
                 if let Error::RateLimited { retry_after, .. } = &err {
                     state.start_cooldown(retry_after.unwrap_or(DEFAULT_COOLDOWN));
+                } else {
+                    state.note_failure(&group.key, kind.clone(), config.poll_interval);
                 }
-                warn!(feed = %feed.label(), error = %error_chain(&err), "cannot fetch news feed");
-                last_error = Some(BreakingNewsErrorKind::from(&err));
-                if let Some(items) = state.cached_stale(&key) {
-                    results.push((feed.clone(), admit(feed, items)));
-                }
+                warn!(listing = %group.key, error = %error_chain(&err), "cannot fetch news listing");
+                last_error = Some(kind);
+                serve_stale(state, group, &mut results);
             }
         }
     }
@@ -256,16 +460,16 @@ fn admit(feed: &Feed, items: Vec<NewsItem>) -> Vec<NewsItem> {
 async fn fetch_with_retry(
     client: &reqwest::Client,
     token: &CancellationToken,
-    feed: &Feed,
-) -> Result<Vec<NewsItem>, Error> {
+    group: &FeedGroup,
+) -> Result<FetchedFeed, Error> {
     let mut attempt = 1;
     loop {
-        match provider::fetch_feed(client, feed).await {
-            Ok(items) => return Ok(items),
+        match provider::fetch_feed(client, &group.names, group.sort).await {
+            Ok(fetched) => return Ok(fetched),
             Err(err) if err.is_retryable() && attempt < MAX_RETRIES => {
                 let delay = INITIAL_RETRY_DELAY * 2u32.saturating_pow(attempt - 1);
                 debug!(
-                    feed = %feed.label(),
+                    listing = %group.key,
                     error = %error_chain(&err),
                     attempt,
                     delay_ms = delay.as_millis(),
@@ -525,8 +729,16 @@ mod tests {
         assert!(state.cached("k", Duration::ZERO).is_none());
         assert!(state.cached_stale("k").is_some());
 
-        state.prune_cache(&HashSet::new());
+        state.note_failure(
+            "k",
+            BreakingNewsErrorKind::Network,
+            Duration::from_secs(300),
+        );
+        assert!(state.backoff_wait("k").is_some());
+
+        state.prune(&HashSet::new());
         assert!(state.cached_stale("k").is_none());
+        assert!(state.backoff_wait("k").is_none());
     }
 
     #[test]
@@ -568,5 +780,104 @@ mod tests {
         );
         assert_eq!(selected.len(), 1);
         assert_eq!(selected[0].link, "https://a/kept");
+    }
+
+    #[test]
+    fn group_feeds_batches_by_sort() {
+        let feeds = vec![
+            Feed::new("rust", SortMode::Hot),
+            Feed::new("linux", SortMode::Hot),
+            Feed::new("LINUX", SortMode::Hot),
+            Feed::new("worldnews", SortMode::Rising),
+        ];
+
+        let groups = group_feeds(&feeds);
+        assert_eq!(groups.len(), 2);
+
+        let hot = &groups[0];
+        assert_eq!(hot.sort, SortMode::Hot);
+        assert_eq!(hot.names, vec![String::from("linux"), String::from("rust")]);
+        assert_eq!(hot.key, "linux+rust:hot");
+        assert_eq!(hot.feeds.len(), 3);
+
+        let rising = &groups[1];
+        assert_eq!(rising.sort, SortMode::Rising);
+        assert_eq!(rising.names, vec![String::from("worldnews")]);
+        assert_eq!(rising.key, "worldnews:rising");
+    }
+
+    #[test]
+    fn group_feeds_drops_unfetchable_names() {
+        let groups = group_feeds(&[Feed::new("!!!", SortMode::Hot)]);
+        assert!(groups.is_empty());
+    }
+
+    #[test]
+    fn distribute_attributes_items_and_filters() {
+        let now = Utc::now();
+        let mut rust_feed = Feed::new("rust", SortMode::Hot);
+        rust_feed.exclude = vec![String::from("ignore")];
+        let groups = group_feeds(&[rust_feed, Feed::new("linux", SortMode::Hot)]);
+        assert_eq!(groups.len(), 1);
+        let group = &groups[0];
+
+        let mut rust_item = item("https://a/rust", 1, now);
+        rust_item.subreddit = String::from("rust");
+        let mut ignored = item("https://a/ignored", 1, now);
+        ignored.subreddit = String::from("rust");
+        ignored.title = String::from("please ignore this");
+        let mut linux_item = item("https://a/linux", 1, now);
+        linux_item.subreddit = String::from("linux");
+
+        let distributed = distribute(group, vec![rust_item, ignored, linux_item]);
+        assert_eq!(distributed.len(), 2);
+        assert_eq!(distributed[0].1.len(), 1);
+        assert_eq!(distributed[0].1[0].link, "https://a/rust");
+        assert_eq!(distributed[1].1.len(), 1);
+        assert_eq!(distributed[1].1[0].link, "https://a/linux");
+    }
+
+    #[test]
+    fn failure_backoff_grows_and_clears() {
+        let state = PollingState::default();
+        assert!(state.backoff_wait("k").is_none());
+
+        state.note_failure(
+            "k",
+            BreakingNewsErrorKind::Network,
+            Duration::from_secs(300),
+        );
+        assert!(state.backoff_wait("k").is_some());
+
+        state.note_success("k");
+        assert!(state.backoff_wait("k").is_none());
+    }
+
+    #[test]
+    fn exhausted_rate_limit_paces_requests() {
+        let state = PollingState::default();
+        assert!(state.pace_wait().is_none());
+
+        state.note_rate_limit(Some(RateLimit {
+            remaining: 4.0,
+            reset: 30,
+        }));
+        assert!(state.pace_wait().is_none());
+
+        state.note_rate_limit(Some(RateLimit {
+            remaining: 0.0,
+            reset: 30,
+        }));
+        assert!(state.pace_wait().is_some());
+    }
+
+    #[test]
+    fn jitter_only_stretches() {
+        let base = Duration::from_secs(300);
+        for _ in 0..20 {
+            let wait = jittered(base);
+            assert!(wait >= base);
+            assert!(wait <= base.mul_f64(1.3));
+        }
     }
 }

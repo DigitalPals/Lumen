@@ -5,7 +5,7 @@ use std::{
 
 use lumen_core::Property;
 use tokio_util::sync::CancellationToken;
-use tracing::instrument;
+use tracing::{instrument, warn};
 
 use crate::{
     polling::{self, PollingConfig, PollingState},
@@ -16,6 +16,25 @@ use crate::{
 const DEFAULT_POLL_INTERVAL: Duration = Duration::from_secs(5 * 60);
 const DEFAULT_MAX_ITEMS: usize = 40;
 const DEFAULT_MAX_AGE_HOURS: u32 = 6;
+
+/// Lower bound for the polling interval; Reddit's anonymous per-IP rate
+/// limit cannot sustain faster polling.
+pub(crate) const MIN_POLL_INTERVAL: Duration = Duration::from_secs(5 * 60);
+
+/// Raises a configured polling interval to the supported minimum,
+/// warning when a value had to be adjusted.
+pub(crate) fn clamp_poll_interval(interval: Duration) -> Duration {
+    if interval < MIN_POLL_INTERVAL {
+        warn!(
+            configured_s = interval.as_secs(),
+            minimum_s = MIN_POLL_INTERVAL.as_secs(),
+            "polling interval below minimum, raising it"
+        );
+        MIN_POLL_INTERVAL
+    } else {
+        interval
+    }
+}
 
 /// Builder for configuring a [`BreakingNewsService`].
 pub struct BreakingNewsServiceBuilder {
@@ -47,9 +66,10 @@ impl BreakingNewsServiceBuilder {
         self
     }
 
-    /// Sets the polling interval for feed refreshes.
+    /// Sets the polling interval for feed refreshes. Intervals below 5
+    /// minutes are raised to the minimum Reddit's rate limit allows.
     pub fn poll_interval(mut self, interval: Duration) -> Self {
-        self.poll_interval = interval;
+        self.poll_interval = clamp_poll_interval(interval);
         self
     }
 

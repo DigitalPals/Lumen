@@ -35,7 +35,8 @@ pub struct BreakingNewsConfig {
     #[default(FeedSort::Hot)]
     pub default_sort: ConfigProperty<FeedSort>,
 
-    /// Polling interval in seconds.
+    /// Polling interval in seconds. Values below 300 are raised to 300:
+    /// Reddit's anonymous rate limit cannot sustain faster polling.
     #[serde(rename = "refresh-interval-seconds")]
     #[default(300)]
     pub refresh_interval_seconds: ConfigProperty<u32>,

@@ -2,9 +2,14 @@
 //!
 //! Reddit blocks anonymous access to its `.json` listings (HTTP 403) but
 //! keeps the `.rss` feeds open for feed readers, so this provider parses
-//! the Atom feed of a subreddit's ranked listing. Link posts carry the
-//! external article URL inside the entry's content HTML as the `[link]`
-//! anchor; self posts fall back to the Reddit comments page.
+//! the Atom feed of a subreddit's ranked listing. Feeds sharing a sort
+//! mode are fetched as one combined "multireddit" listing to stay within
+//! the anonymous per-IP rate limit, whose `x-ratelimit-*` response
+//! headers are reported back to the caller for pacing. Link posts carry
+//! the external article URL inside the entry's content HTML as the
+//! `[link]` anchor; self posts fall back to the Reddit comments page.
+
+use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use quick_xml::{Reader, events::Event};
@@ -15,58 +20,109 @@ use crate::{
 };
 
 const PROVIDER: &str = "Reddit";
-// Reddit's API etiquette asks for a unique, versioned user agent;
-// unidentified clients get stricter rate limits.
+// Reddit's API etiquette asks for a unique user agent with platform,
+// app id, an accurate version, and a contact; unidentified clients get
+// stricter rate limits. The version tracks the workspace release so
+// Reddit can tell releases apart.
 const USER_AGENT: &str = concat!(
     "linux:lumen-shell:v",
     env!("CARGO_PKG_VERSION"),
-    " (breaking-news bar module)"
+    " (https://github.com/lumen-rs/lumen)"
 );
+
+/// Reddit's anonymous rate-limit bookkeeping, sent as headers on every
+/// `.rss` response — including 429s.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RateLimit {
+    /// Approximate requests left in the current window.
+    pub remaining: f64,
+    /// Seconds until the current window resets.
+    pub reset: u64,
+}
+
+impl RateLimit {
+    fn from_headers(headers: &reqwest::header::HeaderMap) -> Option<Self> {
+        let remaining = header(headers, "x-ratelimit-remaining")?
+            .parse::<f64>()
+            .ok()?;
+        let reset = header(headers, "x-ratelimit-reset")?.parse::<f64>().ok()?;
+        Some(Self {
+            remaining,
+            reset: reset.clamp(0.0, 600.0) as u64,
+        })
+    }
+}
+
+fn header<'a>(headers: &'a reqwest::header::HeaderMap, name: &str) -> Option<&'a str> {
+    headers.get(name)?.to_str().ok().map(str::trim)
+}
 
 /// Extracts the `Retry-After` header of a 429 response, clamped to a
 /// sane range.
-fn retry_after(response: &reqwest::Response) -> Option<std::time::Duration> {
-    let seconds = response
-        .headers()
-        .get("retry-after")?
-        .to_str()
-        .ok()?
-        .trim()
+fn retry_after(response: &reqwest::Response) -> Option<Duration> {
+    let seconds = header(response.headers(), "retry-after")?
         .parse::<u64>()
         .ok()?;
-    Some(std::time::Duration::from_secs(seconds.clamp(1, 600)))
+    Some(Duration::from_secs(seconds.clamp(1, 600)))
 }
 
 fn status_error(response: &reqwest::Response) -> Error {
     let status = response.status();
     if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
-        Error::rate_limited(PROVIDER, retry_after(response))
+        // Prefer Retry-After; Reddit omits it on many 429s but still
+        // sends the rate-limit reset header, which marks when the
+        // current window opens again.
+        let wait = retry_after(response).or_else(|| {
+            RateLimit::from_headers(response.headers())
+                .map(|limit| Duration::from_secs(limit.reset.clamp(1, 600)))
+        });
+        Error::rate_limited(PROVIDER, wait)
     } else {
         Error::status(PROVIDER, status)
     }
 }
 
-/// Fetches a ranked listing of a subreddit as Atom.
+/// A fetched listing plus the rate-limit bookkeeping Reddit sent along.
+#[derive(Debug)]
+pub struct FetchedFeed {
+    /// Parsed headlines, each attributed to its own subreddit.
+    pub items: Vec<NewsItem>,
+    /// Rate-limit headers from the response, when Reddit sent them.
+    pub rate_limit: Option<RateLimit>,
+}
+
+/// Fetches one ranked listing for several subreddits as a single
+/// combined ("multireddit") Atom feed. Batching subreddits into one
+/// request keeps the per-refresh request count within what Reddit's
+/// anonymous per-IP rate limit can sustain.
 ///
 /// # Errors
 ///
 /// Returns an error when the request fails, Reddit answers with a
 /// non-success status (429 when rate-limited), or the response is not a
 /// parseable Atom document.
-pub async fn fetch_subreddit(
+pub async fn fetch_subreddits(
     client: &reqwest::Client,
-    subreddit: &str,
+    subreddits: &[String],
     sort: SortMode,
-) -> Result<Vec<NewsItem>> {
-    let name = sanitize_subreddit(subreddit);
+) -> Result<FetchedFeed> {
+    let names = subreddits
+        .iter()
+        .map(|name| sanitize_subreddit(name))
+        .filter(|name| !name.is_empty())
+        .collect::<Vec<_>>()
+        .join("+");
+    // A combined listing shares one limit across all its subreddits;
+    // scale it so each keeps roughly its solo share.
+    let limit = (25 * subreddits.len().max(1)).min(100);
     let listing = match sort {
-        SortMode::Hot => "hot/.rss?limit=25",
-        SortMode::Rising => "rising/.rss?limit=25",
-        SortMode::TopHour => "top/.rss?t=hour&limit=25",
-        SortMode::TopDay => "top/.rss?t=day&limit=25",
-        SortMode::New => "new/.rss?limit=25",
+        SortMode::Hot => format!("hot/.rss?limit={limit}"),
+        SortMode::Rising => format!("rising/.rss?limit={limit}"),
+        SortMode::TopHour => format!("top/.rss?t=hour&limit={limit}"),
+        SortMode::TopDay => format!("top/.rss?t=day&limit={limit}"),
+        SortMode::New => format!("new/.rss?limit={limit}"),
     };
-    let url = format!("https://www.reddit.com/r/{name}/{listing}");
+    let url = format!("https://www.reddit.com/r/{names}/{listing}");
 
     let response = client
         .get(&url)
@@ -75,6 +131,7 @@ pub async fn fetch_subreddit(
         .await
         .map_err(|err| Error::http(PROVIDER, err))?;
 
+    let rate_limit = RateLimit::from_headers(response.headers());
     if !response.status().is_success() {
         return Err(status_error(&response));
     }
@@ -84,7 +141,8 @@ pub async fn fetch_subreddit(
         .await
         .map_err(|err| Error::http(PROVIDER, err))?;
 
-    parse_atom(&body, subreddit)
+    let items = parse_atom(&body)?;
+    Ok(FetchedFeed { items, rate_limit })
 }
 
 /// A subreddit found via [`search_subreddits`].
@@ -239,7 +297,7 @@ fn subreddit_from_url(url: &str) -> Option<String> {
 
 /// Accepts "worldnews", "r/worldnews", or "/r/worldnews" and keeps only
 /// characters valid in (multi)reddit names.
-fn sanitize_subreddit(input: &str) -> String {
+pub(crate) fn sanitize_subreddit(input: &str) -> String {
     let trimmed = input.trim().trim_start_matches('/');
     let trimmed = trimmed.strip_prefix("r/").unwrap_or(trimmed);
     trimmed
@@ -265,7 +323,7 @@ struct PartialEntry {
     content: String,
 }
 
-fn parse_atom(xml: &str, subreddit: &str) -> Result<Vec<NewsItem>> {
+fn parse_atom(xml: &str) -> Result<Vec<NewsItem>> {
     let mut reader = Reader::from_str(xml);
 
     let mut items = Vec::new();
@@ -303,7 +361,7 @@ fn parse_atom(xml: &str, subreddit: &str) -> Result<Vec<NewsItem>> {
             Ok(Event::End(end)) => {
                 if end.local_name().as_ref() == b"entry" {
                     in_entry = false;
-                    if let Some(item) = finish_entry(std::mem::take(&mut current), subreddit) {
+                    if let Some(item) = finish_entry(std::mem::take(&mut current)) {
                         items.push(item);
                     }
                 }
@@ -360,12 +418,16 @@ fn append_field(entry: &mut PartialEntry, field: Field, value: &str) {
     target.push_str(value);
 }
 
-fn finish_entry(entry: PartialEntry, subreddit: &str) -> Option<NewsItem> {
+fn finish_entry(entry: PartialEntry) -> Option<NewsItem> {
     let title = entry.title.trim().to_owned();
     let comments_link = entry.comments_link.trim().to_owned();
     if title.is_empty() || comments_link.is_empty() {
         return None;
     }
+
+    // The entry's subreddit is named only in its links; deriving it per
+    // entry keeps combined multi-subreddit listings attributable.
+    let subreddit = subreddit_from_url(&comments_link).unwrap_or_default();
 
     let external = extract_external_link(&entry.content).filter(|url| url != &comments_link);
     let link = external.clone().unwrap_or_else(|| comments_link.clone());
@@ -391,7 +453,7 @@ fn finish_entry(entry: PartialEntry, subreddit: &str) -> Option<NewsItem> {
         link,
         comments: comments_link,
         source,
-        subreddit: subreddit.to_owned(),
+        subreddit,
         published,
         excerpt,
     })
@@ -498,7 +560,7 @@ mod tests {
 
     #[test]
     fn parses_link_posts_with_external_url() {
-        let items = parse_atom(SAMPLE, "worldnews").unwrap_or_default();
+        let items = parse_atom(SAMPLE).unwrap_or_default();
         assert_eq!(items.len(), 2);
 
         assert_eq!(items[0].id, "t3_abc123");
@@ -543,7 +605,61 @@ mod tests {
 
     #[test]
     fn rejects_non_atom() {
-        assert!(parse_atom("<html>blocked</html>", "x").is_err());
+        assert!(parse_atom("<html>blocked</html>").is_err());
+    }
+
+    #[test]
+    fn attributes_entries_to_their_own_subreddit() {
+        const MULTI: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+<entry>
+  <id>t3_one</id>
+  <title>From rust</title>
+  <updated>2026-07-10T08:30:00+00:00</updated>
+  <link href="https://www.reddit.com/r/rust/comments/one/from_rust/" />
+</entry>
+<entry>
+  <id>t3_two</id>
+  <title>From linux</title>
+  <updated>2026-07-10T08:00:00+00:00</updated>
+  <link href="https://www.reddit.com/r/linux/comments/two/from_linux/" />
+</entry>
+</feed>"#;
+
+        let items = parse_atom(MULTI).unwrap_or_default();
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0].subreddit, "rust");
+        assert_eq!(items[1].subreddit, "linux");
+    }
+
+    #[test]
+    fn parses_rate_limit_headers() {
+        let mut headers = reqwest::header::HeaderMap::new();
+        headers.insert(
+            "x-ratelimit-used",
+            reqwest::header::HeaderValue::from_static("12.0"),
+        );
+        headers.insert(
+            "x-ratelimit-remaining",
+            reqwest::header::HeaderValue::from_static("0.0"),
+        );
+        headers.insert(
+            "x-ratelimit-reset",
+            reqwest::header::HeaderValue::from_static("37"),
+        );
+
+        let limit = RateLimit::from_headers(&headers);
+        assert_eq!(
+            limit,
+            Some(RateLimit {
+                remaining: 0.0,
+                reset: 37
+            })
+        );
+        assert_eq!(
+            RateLimit::from_headers(&reqwest::header::HeaderMap::new()),
+            None
+        );
     }
 
     #[test]
