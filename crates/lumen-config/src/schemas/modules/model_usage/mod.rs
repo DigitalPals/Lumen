@@ -59,7 +59,7 @@ pub struct ModelUsageConfig {
 
     /// Display module icon.
     #[serde(rename = "icon-show")]
-    #[default(false)]
+    #[default(true)]
     pub icon_show: ConfigProperty<bool>,
 
     /// Icon foreground color. Auto selects based on variant for contrast.
@@ -79,7 +79,7 @@ pub struct ModelUsageConfig {
 
     /// Replace provider names in the bar label with brand icons.
     #[serde(rename = "provider-icons")]
-    #[default(false)]
+    #[default(true)]
     pub provider_icons: ConfigProperty<bool>,
 
     /// Label text color token.
