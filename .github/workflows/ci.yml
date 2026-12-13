@@ -101,6 +101,7 @@ jobs:
                   submodules: recursive
 
             - uses: Swatinem/rust-cache@v2
+              if: runner.environment == 'github-hosted'
 
             - name: Check formatting
               run: cargo +nightly fmt --all --check
@@ -141,6 +142,7 @@ jobs:
                   submodules: recursive
 
             - uses: Swatinem/rust-cache@v2
+              if: runner.environment == 'github-hosted'
 
             - name: Run tests
               run: cargo test --workspace --no-fail-fast
@@ -175,6 +177,7 @@ jobs:
                   submodules: recursive
 
             - uses: Swatinem/rust-cache@v2
+              if: runner.environment == 'github-hosted'
 
             - name: Build workspace
               run: cargo build --workspace --release
