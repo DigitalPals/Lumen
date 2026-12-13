@@ -15,10 +15,14 @@ concurrency:
 env:
     CARGO_TERM_COLOR: always
 
+# Linux x64 jobs of trusted events run on ephemeral Beast VMs (DigitalPals/ci-platform
+# github-runners): push, workflow_dispatch, schedule and same-repository pull requests.
+# Fork pull requests, and everything while the BEAST_RUNNERS variable is "off", use
+# GitHub-hosted runners. The Beast runners' job hook rejects any other event as well.
 jobs:
     changes:
         name: Detect changes
-        runs-on: ubuntu-latest
+        runs-on: &linux-x64 ${{ vars.BEAST_RUNNERS != 'off' && (contains(fromJSON('["push","workflow_dispatch","schedule"]'), github.event_name) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","linux","x64","beast-lumen"]') || 'ubuntu-latest' }}
         outputs:
             code: ${{ steps.filter.outputs.code }}
             docs: ${{ steps.filter.outputs.docs }}
@@ -46,14 +50,14 @@ jobs:
         name: Docs
         needs: changes
         if: needs.changes.outputs.docs == 'true'
-        runs-on: ubuntu-latest
+        runs-on: *linux-x64
         steps:
             - uses: actions/checkout@v6
 
             - uses: actions/setup-node@v6
               with:
                   node-version: "22"
-                  cache: "npm"
+                  cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
                   cache-dependency-path: docs/package-lock.json
 
             - name: Install dependencies
@@ -68,7 +72,7 @@ jobs:
         name: Lint
         needs: changes
         if: needs.changes.outputs.code == 'true'
-        runs-on: ubuntu-latest
+        runs-on: *linux-x64
         container:
             image: archlinux:base-devel
         steps:
@@ -111,7 +115,7 @@ jobs:
         name: Test
         needs: changes
         if: needs.changes.outputs.code == 'true'
-        runs-on: ubuntu-latest
+        runs-on: *linux-x64
         container:
             image: archlinux:base-devel
         steps:
@@ -145,7 +149,7 @@ jobs:
         name: Build
         needs: changes
         if: needs.changes.outputs.code == 'true'
-        runs-on: ubuntu-latest
+        runs-on: *linux-x64
         container:
             image: archlinux:base-devel
         steps:
@@ -187,7 +191,7 @@ jobs:
         name: Package (Ubuntu)
         needs: changes
         if: needs.changes.outputs.code == 'true'
-        runs-on: ubuntu-latest
+        runs-on: *linux-x64
         container:
             image: ubuntu:latest
         steps:
@@ -243,7 +247,7 @@ jobs:
         name: Package (Fedora)
         needs: changes
         if: needs.changes.outputs.code == 'true'
-        runs-on: ubuntu-latest
+        runs-on: *linux-x64
         container:
             image: fedora:latest
         steps:
@@ -305,7 +309,7 @@ jobs:
         name: CI Status
         if: always()
         needs: [docs, lint, test, build, ubuntu, fedora]
-        runs-on: ubuntu-latest
+        runs-on: *linux-x64
         steps:
             - name: Check results
               run: |
